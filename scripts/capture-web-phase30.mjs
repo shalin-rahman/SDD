@@ -19,7 +19,7 @@ const VIEWPORT = { width: 1280, height: 800 };
 
 const DEMO = {
   invoiceId: '11111111-1111-4111-8111-111111111c04',
-  restoreProductId: '11111111-1111-4111-8111-111111111119',
+  restoreProductId: '11111111-1111-4111-8111-111111111118',
 };
 
 const ONLY = process.argv.find((a) => a.startsWith('--only='))?.split('=')[1] ?? 'all';
@@ -77,6 +77,20 @@ async function restoreProductRecord() {
   }).catch(() => {});
 }
 
+async function softDeleteProductRecord(page) {
+  const res = await page.request.delete(`${API_BASE}/entities/PRODUCT/records/${DEMO.restoreProductId}`);
+  if (!res.ok()) console.warn('WARN: soft-delete seed product failed: HTTP %s', res.status());
+}
+
+async function restoreProductViaPage(page) {
+  const res = await page.request.post(`${API_BASE}/entities/PRODUCT/records/${DEMO.restoreProductId}/restore`, {
+    headers: { 'Content-Type': 'application/json' },
+  });
+  if (!res.ok() && res.status() !== 404) {
+    console.warn('WARN: restore seed product failed: HTTP %s', res.status());
+  }
+}
+
 async function captureW1Branding(page) {
   console.log('\nphase19-settings-branding-web.png (W-T01)…');
   await page.goto(`${BASE}/app/settings`, { waitUntil: 'networkidle' });
@@ -114,22 +128,15 @@ async function captureW1InvoicePrint(page) {
 
 async function captureW1SoftDeleteRestore(page) {
   console.log('\nphase14-web-soft-delete-restore.png (W-T04)…');
-  await restoreProductRecord();
+  await restoreProductViaPage(page);
+  await softDeleteProductRecord(page);
   await page.goto(`${BASE}/app/entity/PRODUCT/${DEMO.restoreProductId}`, { waitUntil: 'networkidle' });
   await waitForShell(page);
-  const deleteBtn = page.getByRole('button', { name: /^Delete$/i });
-  if ((await deleteBtn.count()) > 0) {
-    await deleteBtn.first().click();
-    await page.waitForTimeout(500);
-    const confirm = page.getByRole('button', { name: /^Delete$/i });
-    if ((await confirm.count()) > 1) await confirm.last().click();
-    else if ((await confirm.count()) === 1) await confirm.first().click();
-  }
   await page.getByRole('button', { name: /Restore/i }).first()
     .waitFor({ state: 'visible', timeout: 45_000 });
   await page.waitForTimeout(800);
   await capture(page, 'phase14-web-soft-delete-restore.png');
-  await restoreProductRecord();
+  await restoreProductViaPage(page);
 }
 
 async function captureW2GridLoading(page) {
