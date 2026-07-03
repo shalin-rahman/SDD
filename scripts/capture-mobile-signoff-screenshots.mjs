@@ -8,6 +8,7 @@
  *   node scripts/capture-mobile-signoff-screenshots.mjs --only=p17
  *   node scripts/capture-mobile-signoff-screenshots.mjs --only=doc
  *   node scripts/capture-mobile-signoff-screenshots.mjs --only=p17-platform
+ *   node scripts/capture-mobile-signoff-screenshots.mjs --only=low-stock
  */
 import { chromium } from 'playwright';
 import { mkdir, readdir, readFile } from 'node:fs/promises';
@@ -486,6 +487,49 @@ async function captureP17Account(browser) {
   await page.close();
 }
 
+/** P31-T04 — LOW_STOCK report run from mobile Reports screen. */
+async function clickRunForReportRow(page, rowPattern) {
+  await scrollUntilVisible(page, () => page.getByText(rowPattern));
+  const rowAnchor = page.getByText(rowPattern).first();
+  const anchorBox = await rowAnchor.boundingBox();
+  if (!anchorBox) throw new Error(`Report row anchor not visible: ${rowPattern}`);
+  for (let attempt = 0; attempt < 30; attempt += 1) {
+    const runs = page.getByText(/^Run$/i);
+    const count = await runs.count();
+    for (let i = 0; i < count; i += 1) {
+      const run = runs.nth(i);
+      const box = await run.boundingBox();
+      if (box && Math.abs(box.y - anchorBox.y) < 72) {
+        await run.click({ force: true });
+        await page.waitForTimeout(2_500);
+        return;
+      }
+    }
+    await page.mouse.wheel(280, 0);
+    await page.waitForTimeout(350);
+  }
+  throw new Error(`Run button not found for report row: ${rowPattern}`);
+}
+
+async function captureLowStockReport(browser) {
+  console.log('\nphase18-inventory-low-stock-mobile.png…');
+  const page = await browser.newPage({ viewport: VIEWPORT });
+  try {
+    await login(page);
+    await openDrawer(page);
+    await tapPlatformNav(page, 'Reports');
+    await page.getByText(/Reports|LOW_STOCK|Low Stock|Run/i).first()
+      .waitFor({ state: 'attached', timeout: 90_000 });
+    await clickRunForReportRow(page, /LOW_STOCK|Low Stock/i);
+    await page.getByText(/SKU-|Green Tea|quantity_on_hand|Past runs|No rows returned/i).first()
+      .waitFor({ state: 'attached', timeout: 90_000 });
+    await page.waitForTimeout(2_000);
+    await capture(page, 'phase18-inventory-low-stock-mobile.png');
+  } finally {
+    await page.close();
+  }
+}
+
 /** P31-T01–T03 — mobile platform services Product-ready PNG pack. */
 async function captureP17PlatformServices(browser) {
   const screens = [
@@ -935,6 +979,9 @@ async function main() {
     }
     if (matchesOnly('p17-platform')) {
       await captureP17PlatformServices(browser);
+    }
+    if (matchesOnly('low-stock')) {
+      await captureLowStockReport(browser);
     }
     if (matchesOnly('doc', 'p24doc')) {
       await captureP24DocumentPreview(browser);

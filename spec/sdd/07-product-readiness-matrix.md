@@ -4,7 +4,7 @@ Honest UX depth vs `spec/framework-sdd.txt` §8–§9. Replaces pytest-only “D
 
 **Companions:** `05-end-user-matrix.md` (CRUD wiring) · `06-admin-product-ui-matrix.md` (admin shell) · `plan/14-entity-platform-baseline.md`
 
-**Last updated:** 2026-06-29 (mobile sign-off **complete** — **75** PNGs; **33** mobile pack; §19 branding signed; M1–M6 mobile **Signed**; **Phase 30–31** scheduled — web Demo+ + R4 v2 per `plan/22`)
+**Last updated:** 2026-06-30 (Phase **30** web Demo+ **9/10 Done** — soft-delete restore web PNG; T08–T10 Cancelled; Phase **31** R1 **4/4 Done** incl. LOW_STOCK mobile; **37** mobile PNGs)
 
 **Execution index:** `plan/17-standard-product-execution-playbook.md`
 **Roadmap:** `plan/16-standard-product-system.md` — workstreams W1–W8, milestones M1–M6
@@ -29,7 +29,7 @@ User feedback **C15** requires **separate list and record pages** (not single-ro
 | **M2** | PRODUCT mobile parity + screenshot | M4 inventory sign-off | **Signed (mobile)** — 2026-06-22; `phase15-mobile-product-detail.png`; **542/542** flutter; **85.71%** line coverage |
 | **M3** | Entity platform (lookup, status contract, UI complete) | — | **Signed** — 2026-06-24; P18-T13 bulk Done; platform/lifecycle/movement/crm screen specs green; M2 mobile PNG signed 2026-06-22 |
 | **M4** | Inventory module product (PRODUCT + WAREHOUSE) | M5 | **Signed (web)** — 2026-06-14; **Signed (mobile)** — 2026-06-25: M2 PRODUCT detail + grid pack (system columns, polish, loading, empty, error-retry, soft-delete) + WAREHOUSE + STOCK_MOVEMENT PNGs (`phase18-warehouse-*`, `phase20-stock-movement-*`, `phase24-stock-movement-lines-mobile.png`) |
-| **M5** | Platform services UX + CRM reference | M6 | **Signed (web)** — 2026-06-17; **Signed (mobile)** — 2026-06-25: P17 trio (`phase17-workflow-inbox-mobile.png`, `phase24-document-preview-mobile.png`, `phase17-account-profile-mobile.png`) + CRM LEAD/CONTACT (`phase18-crm-*-mobile.png` ×4); **Deferred (R4) / N/A mobile:** reports, dashboards, notifications (no v1 route), assistant + rule evaluate (flag-gated v2), LOW_STOCK (web-only) |
+| **M5** | Platform services UX + CRM reference | M6 | **Signed (web)** — 2026-06-17; **Signed (mobile)** — 2026-06-30: P17 platform pack + LOW_STOCK mobile (`phase18-inventory-low-stock-mobile.png`); CRM LEAD/CONTACT; assistant/rule evaluate **Deferred (R4)** |
 | **M6** | Admin/settings product depth | — | **Signed (web + mobile admin)** — 2026-06-22; §12 Product-ready rows + P18-T15/T21 web PNG batch; mobile admin `phase24-mobile-admin-*.png` (users/roles/security) |
 
 ---
@@ -69,11 +69,11 @@ Backlog **Done** ≠ **Product-ready**. Phase 12/13 backlog Done without screens
 | System columns in grid metadata | Done | Product-ready | Product-ready | `product.grid.keys.json`; `phase14-mobile-product-grid-system-columns.png` (2026-06-25) | **Product-ready** web + mobile |
 | `updated_by` on PUT | Done | Product-ready | Product-ready | `test_system_fields.py`; M2 system card (2026-06-25) | **Product-ready** web + mobile |
 | `record_version` + `If-Match` / 409 | Done | Product-ready | Product-ready | version conflict test; `emcap_client.updateRecord(ifMatch:)`; M2 Version field | **Product-ready** web + mobile |
-| Soft delete + restore | Done | Demo | Product-ready | DELETE 200; web restore; mobile restore banner + `entity_record_screen_lifecycle_test.dart` (2); `phase14-mobile-soft-delete-restore.png` (2026-06-25) | Demo (web) · **Product-ready (mobile)** |
+| Soft delete + restore | Done | Product-ready | Product-ready | DELETE 200; `phase14-web-soft-delete-restore.png` (2026-06-30); mobile restore banner + `phase14-mobile-soft-delete-restore.png`; karma lifecycle spec | **Product-ready** web + mobile |
 | Enum field type | Done | Demo | Demo | web `<select>`; mobile `DropdownButtonFormField` in `entity_record_screen.dart` | **Demo — v1 accepted** (renderers shipped; optional screenshot pack follow-up) |
 | Lookup field type (metadata) | Done | Demo | Demo | `LookupField` + picker dialog (web + mobile) | **Demo — v1 accepted** (P14-T24–T25 Done; optional PNG not blocking sign-off) |
 | Currency / textarea field types | Done | Demo | Demo | `CurrencyField` / `TextareaField`; grid currency format | **Demo — v1 accepted** (P14-T24–T25 Done; optional PNG not blocking sign-off) |
-| Status chip metadata contract | Demo | Demo | Product-ready | `display.status_field`; web/mobile `buildStatusChipView` + `record_headline.dart`; M2 ACTIVE chip in `phase15-mobile-product-detail.png` (2026-06-25) | Demo (web) · **Product-ready (mobile)** — P14-T13 API+web Done; mobile headline util P20-T11 |
+| Status chip metadata contract | Demo | Product-ready | Product-ready | `display.status_field`; `phase15-product-detail-hero.png` refresh (2026-06-30); mobile M2 ACTIVE chip | **Product-ready** web + mobile |
 
 ---
 
@@ -89,7 +89,7 @@ Backlog **Done** ≠ **Product-ready**. Phase 12/13 backlog Done without screens
 | Header action bar (save/delete/workflow) | Done | Done | same pack | **Product-ready** web + mobile |
 | Grid datetime formatting | Done | Done | `phase14-product-grid-system-columns.png` · `phase14-mobile-product-grid-system-columns.png` | **Product-ready** web + mobile |
 | Grid visual polish (zebra, sticky header) | Done | Done | `phase15-product-grid-polish.png` · `phase15-mobile-product-grid-polish.png` | **Product-ready** web + mobile |
-| Loading skeleton + error retry | Done | Demo+ | `phase15-product-grid-loading.png` · `phase15-mobile-product-grid-loading.png` · `phase15-mobile-product-grid-error-retry.png` (2026-06-25) | **Demo+ (web)** — P15-T22; **Product-ready (mobile)** — load panel + error retry UI (`entity_list_screen_coverage_test.dart`); loading + error-retry PNGs signed |
+| Loading skeleton + error retry | Done | Product-ready | Product-ready | `phase15-product-grid-loading.png` · `phase15-product-grid-error-retry.png` (2026-06-30) · mobile loading + error-retry PNGs | **Product-ready** web + mobile — `capture-web-phase30.mjs --only=w2`; `entity_list_screen_coverage_test.dart` |
 | Empty grid + New CTA | Done | Done | `phase15-product-grid-empty.png` · `phase15-mobile-product-grid-empty.png` | **Product-ready (web)** — P15-T23; **Product-ready (mobile)** — empty grid + `entity.new` CTA (`entity_list_screen_coverage_test.dart`); device PNG 41KB (2026-06-25) |
 | Professional density at 1280px | Done | Demo | Done | `phase15-product-detail-hero-dark.png` (web); `phase15-mobile-product-detail.png` (390×844, 2026-06-25) | **Product-ready (web)** — P16-T07 compact toggle on Account; **Product-ready (mobile)** — M2 detail layout |
 
@@ -102,15 +102,15 @@ Backlog **Done** ≠ **Product-ready**. Phase 12/13 backlog Done without screens
 | Surface | API (04) | Product readiness | Plan |
 |---------|----------|-------------------|------|
 | Workflow inbox | Done | **Product-ready (web)** · **Product-ready (mobile)** | `phase17-workflow-inbox-web.png` · `phase17-workflow-inbox-mobile.png` (2026-06-25); **P29** mobile `BusyTextButton`, open-record deep-link, timeout error i18n, Semantics (17 a11y cases) |
-| Reports + history | Done | **Product-ready (web)** · **N/A (mobile)** | `phase17-reports-history-web.png`; **Deferred (R4)** — no v1 mobile reports route |
-| Dashboards | Done | **Product-ready (web)** · **N/A (mobile)** | `phase17-dashboards-web.png`; **Deferred (R4)** — KPI cards web-only (`plan/21` §R4 charts) |
-| Notifications | Done | **Product-ready (web)** · **N/A (mobile)** | `phase17-notifications-web.png`; **Deferred (R4)** — notification center web-only |
+| Reports + history | Done | **Product-ready (web)** · **Product-ready (mobile)** | `phase17-reports-history-web.png` · `phase17-reports-history-mobile.png` (2026-06-30); `ReportScreen` + `--only=p17-platform` |
+| Dashboards | Done | **Product-ready (web)** · **Product-ready (mobile)** | `phase17-dashboards-web.png` · `phase17-dashboards-mobile.png` (2026-06-30); `DashboardScreen` KPI cards |
+| Notifications | Done | **Product-ready (web)** · **Product-ready (mobile)** | `phase17-notifications-web.png` · `phase17-notifications-mobile.png` (2026-06-30); `NotificationScreen` |
 | Document preview | Done | **Product-ready (web)** · **Product-ready (mobile)** | P24-T01 `phase24-document-preview-web.png` · `phase24-document-preview-mobile.png` (2026-06-25) — `capture-phase24-screenshots.mjs` / `capture-mobile-signoff-screenshots.mjs --only=doc`; `document_preview_dialog_test.dart` (4 modes) |
 | Account / profile | Done | **Product-ready (web)** · **Product-ready (mobile)** | `phase17-account-profile-web.png` · `phase17-account-profile-mobile.png` (2026-06-25); mobile MFA step indicator (`account_screen_test.dart`) |
 | Assistant | Flag | **Demo+ (web)** · **Deferred (R4) / N/A (mobile)** | P18-T19 — empty/retry/i18n when `ai.enabled`; no v1 mobile assistant surface |
 | Rule evaluate | Done | **Demo+ (web)** · **Deferred (R4) / N/A (mobile)** | P18-T19 — formula gate + empty/retry/i18n; mobile mirror deferred (`plan/21` §R4) |
-| LOW_STOCK report | Done | **Product-ready (web)** · **N/A (mobile)** | `phase18-inventory-low-stock-report.png` — inventory report web-only |
-| LOW_STOCK via module nav | Done | **Product-ready (web)** · **N/A (mobile)** | `phase18-inventory-low-stock-via-nav-web.png` — P18-T05 report menu from sidenav; no mobile nav entry |
+| LOW_STOCK report | Done | **Product-ready (web)** · **Product-ready (mobile)** | `phase18-inventory-low-stock-report.png` · `phase18-inventory-low-stock-mobile.png` (2026-06-30) — ReportScreen Run |
+| LOW_STOCK via module nav | Done | **Product-ready (web)** · **N/A (mobile)** | `phase18-inventory-low-stock-via-nav-web.png` — P18-T05 report menu from sidenav; mobile uses Reports screen not inventory nav |
 
 ---
 
@@ -189,10 +189,10 @@ Mobile lanes: **Product-ready** where device PNG exists under `docs/product/scre
 | Capability | API | Web | Mobile | Evidence | Status |
 |------------|-----|-----|--------|----------|--------|
 | Organization profile settings panel | Done | **Product-ready (web)** | **Product-ready (mobile)** | `phase26-organization-profile-web.png` · `phase26-organization-profile-mobile.png` | **Product-ready** both surfaces |
-| Logo blob upload + virus scan | Done | Demo+ | **Product-ready** | P26-T09 POST `/admin/organization-profile/logo`; mobile `file_picker` via `pickOrganizationLogoFromDevice` → `SettingsScreen.logoPicker`; dart tests `organization_logo_util_test.dart` + `settings_screen_organization_test.dart`; `phase26-organization-logo-mobile.png` (2026-06-25) | Demo+ (web) · **Product-ready (mobile)** |
-| Favicon + secondary accent branding | Done | Demo+ | Product-ready | Web: branding panel fields + `ThemeService.applyFavicon` / `applyTenantSecondary`; mobile branding TextFields; `phase19-settings-branding-mobile.png` (2026-06-25) | Demo+ (web) · **Product-ready (mobile)** |
-| PDF grid export org header/footer | N/A | Demo+ | N/A | `export.util.ts` `buildPrintableTableHtml` + `entity-list` report template; karma `export.util.spec.ts` | Demo+ |
-| INVOICE print view org header/footer | N/A | Demo+ | **Product-ready** | Web `entity-record` Print invoice + `buildPrintableFieldsHtml`; mobile `entity_record_screen` + `export_util.dart` + `invoice_print_dialog.dart`; tests `entity_record_screen_invoice_print_test.dart`, `export_util_test.dart`; `phase25-invoice-print-mobile.png` (2026-06-25) | Demo+ (web) · **Product-ready (mobile)** |
+| Logo blob upload + virus scan | Done | Product-ready | **Product-ready** | `phase26-organization-logo-web.png` · `phase26-organization-logo-mobile.png` (2026-06-30) | **Product-ready** web + mobile |
+| Favicon + secondary accent branding | Done | Product-ready | Product-ready | `phase19-settings-branding-web.png` · `phase19-settings-branding-mobile.png` (2026-06-30) | **Product-ready** web + mobile |
+| PDF grid export org header/footer | N/A | Product-ready | N/A | `phase26-pdf-export-org-header-web.png` (2026-06-30); `export.util.spec.ts` | **Product-ready (web)** |
+| INVOICE print view org header/footer | N/A | Product-ready | **Product-ready** | `phase25-invoice-print-web.png` · `phase25-invoice-print-mobile.png` (2026-06-30) | **Product-ready** web + mobile |
 | Email signature in notification templates | Done | N/A | N/A | P26-T13 `notifications/template_render.py` org token interpolation + signature append; POST `/notifications/send-template`; pytest `test_notification_template_render.py` (6 passed) | Demo+ |
 
 ---

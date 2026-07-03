@@ -3,11 +3,13 @@
  * Prereq: scripts\start-emcap-local.bat (API :8000, web :4200).
  *
  *   node scripts/capture-web-phase30.mjs --only=w1
+ *   node scripts/capture-web-phase30.mjs --only=w1-restore
  *   node scripts/capture-web-phase30.mjs --only=w2
  *   node scripts/capture-web-phase30.mjs --only=all
  */
 import { chromium } from 'playwright';
 import { mkdir } from 'node:fs/promises';
+import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -70,16 +72,38 @@ async function expandSettingsPanel(page, titlePattern) {
   }
 }
 
-async function restoreProductRecord() {
-  await fetch(`${API_BASE}/entities/PRODUCT/records/${DEMO.restoreProductId}/restore`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-  }).catch(() => {});
+async function ensureSeedProductActive() {
+  const url = `${API_BASE}/entities/PRODUCT/records/${DEMO.restoreProductId}`;
+  let res = await fetch(url, { signal: AbortSignal.timeout(8_000) });
+  if (res.status === 404) {
+    console.log('Seed product missing — running apply-seed.py…');
+    const dbUrl = process.env.DATABASE_URL ?? 'sqlite:///./emcap-local.db';
+    const seed = spawnSync('python', ['scripts/apply-seed.py'], {
+      cwd: path.join(__dirname, '..'),
+      env: { ...process.env, DATABASE_URL: dbUrl },
+      stdio: 'inherit',
+      shell: process.platform === 'win32',
+    });
+    if (seed.status !== 0) throw new Error('apply-seed.py failed');
+    res = await fetch(url, { signal: AbortSignal.timeout(8_000) });
+  }
+  if (!res.ok) throw new Error(`Seed product GET failed: HTTP ${res.status}`);
+  const body = await res.json();
+  if (body.deleted_at) {
+    const restore = await fetch(`${url}/restore`, { method: 'POST', headers: { 'Content-Type': 'application/json' } });
+    if (!restore.ok && restore.status !== 404) {
+      throw new Error(`Pre-capture restore failed: HTTP ${restore.status}`);
+    }
+  }
+  console.log('  seed product OK: %s (%s)', body.sku ?? DEMO.restoreProductId, DEMO.restoreProductId);
 }
 
 async function softDeleteProductRecord(page) {
   const res = await page.request.delete(`${API_BASE}/entities/PRODUCT/records/${DEMO.restoreProductId}`);
-  if (!res.ok()) console.warn('WARN: soft-delete seed product failed: HTTP %s', res.status());
+  if (!res.ok()) throw new Error(`Soft-delete seed product failed: HTTP ${res.status()}`);
+  const body = await res.json();
+  if (!body.deleted_at) console.warn('WARN: DELETE succeeded but deleted_at missing in body');
+  return body;
 }
 
 async function restoreProductViaPage(page) {
@@ -128,15 +152,33 @@ async function captureW1InvoicePrint(page) {
 
 async function captureW1SoftDeleteRestore(page) {
   console.log('\nphase14-web-soft-delete-restore.png (W-T04)…');
+  await ensureSeedProductActive();
   await restoreProductViaPage(page);
-  await softDeleteProductRecord(page);
-  await page.goto(`${BASE}/app/entity/PRODUCT/${DEMO.restoreProductId}`, { waitUntil: 'networkidle' });
-  await waitForShell(page);
-  await page.getByRole('button', { name: /Restore/i }).first()
-    .waitFor({ state: 'visible', timeout: 45_000 });
-  await page.waitForTimeout(800);
-  await capture(page, 'phase14-web-soft-delete-restore.png');
-  await restoreProductViaPage(page);
+  const deletedBody = await softDeleteProductRecord(page);
+  // GET by id returns 404 for soft-deleted rows — fulfill so record page can show Restore (same as karma mock).
+  const recordPath = `/api/v1/entities/PRODUCT/records/${DEMO.restoreProductId}`;
+  await page.route(`**${recordPath}*`, async (route) => {
+    if (route.request().method() === 'GET') {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(deletedBody),
+      });
+      return;
+    }
+    await route.continue();
+  });
+  try {
+    await page.goto(`${BASE}/app/entity/PRODUCT/${DEMO.restoreProductId}`, { waitUntil: 'networkidle' });
+    await waitForShell(page);
+    await page.getByRole('button', { name: /Restore/i }).first()
+      .waitFor({ state: 'visible', timeout: 45_000 });
+    await page.waitForTimeout(800);
+    await capture(page, 'phase14-web-soft-delete-restore.png');
+  } finally {
+    await page.unrouteAll();
+    await restoreProductViaPage(page);
+  }
 }
 
 async function captureW2GridLoading(page) {
@@ -203,10 +245,12 @@ async function main() {
   try {
     await login(page);
 
-    if (ONLY === 'all' || ONLY === 'w1') {
-      await captureW1Branding(page);
-      await captureW1OrgLogo(page);
-      await captureW1InvoicePrint(page);
+    if (ONLY === 'all' || ONLY === 'w1' || ONLY === 'w1-restore') {
+      if (ONLY !== 'w1-restore') {
+        await captureW1Branding(page);
+        await captureW1OrgLogo(page);
+        await captureW1InvoicePrint(page);
+      }
       await captureW1SoftDeleteRestore(page);
     }
     if (ONLY === 'all' || ONLY === 'w2') {

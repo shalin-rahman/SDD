@@ -155,7 +155,8 @@ Quick lookup for agents and developers. **Read this before broad codebase search
 | `.github/workflows/ci.yml` | `e2e-smoke-optional` job on PRs (`continue-on-error: true`) |
 | `scripts/capture-phase24-screenshots.mjs` | P24 document preview + movement lines web PNG pack (`phase24-*.png`); requires local stack |
 | `scripts/capture-m2-mobile-screenshots.md` | M2 mobile screenshot runbook (P15-T13 / P20-T03); run after `flutter test --coverage` green |
-| `scripts/capture-mobile-signoff-screenshots.mjs` | Playwright mobile Product-ready PNG pack (390×844 Flutter web); `--only=m2|p17|doc|p24|p25|p26|p27|vp|restore|grid|grid-empty|grid-loading|grid-error|crm|movement|warehouse|branding|invoice|localefmt`; prereq: API + `flutter build web`; **branding:** `expandBrandingSettings()` taps subtitle / Domain label (see `known-pitfalls.md` § branding capture); P25 fresh page+login per entity; `--only=grid-empty` uses post-load `route.fetch` + `q=__NO_MATCH_CAPTURE__` |
+| `scripts/capture-web-phase30.mjs` | Phase 30 web Demo+ PNG pack (1280×800); `--only=w1|w1-restore|w2|all` — branding, org logo, invoice print, soft-delete restore, grid loading/error, status chip, PDF export |
+| `scripts/capture-mobile-signoff-screenshots.mjs` | Playwright mobile Product-ready PNG pack (390×844 Flutter web); `--only=low-stock|p17-platform|restore|…` — LOW_STOCK report run, platform services, soft-delete restore, M2 grid pack |
 
 **Run from repository root:** `scripts\run-emcap.bat`
 

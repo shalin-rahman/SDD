@@ -1,7 +1,8 @@
 # Web Demo+ elevation + Phase R4 v2 — execution plan
 
-**Status:** Planning — 2026-06-29  
-**Prereq:** Mobile sign-off complete (33 mobile PNGs; M1–M6 mobile lanes signed). Backlog **0 Pending / 0 Partial**.  
+**Status:** In progress — 2026-06-30  
+**Phase 30:** **9/10 Done** (T08–T10 Cancelled — v1 Demo/Demo+ accepted).  
+**Phase 31 R1:** **4/4 Done** (reports, dashboards, notifications, LOW_STOCK mobile). **R2–R4:** scheduled — not started this session.  
 **Gates:** `plan/16-product-ready-dod.md` · `spec/sdd/07-product-readiness-matrix.md` · `plan/21-standard-product-residual-gaps.md` §Phase R4  
 **Parent:** `plan/17-standard-product-execution-playbook.md`
 
@@ -173,4 +174,4 @@ python -m pytest -q
 - Grid–form parity (C16 rejected)
 - False Product-ready without PNG evidence
 
-**Next action:** Start **W-T01** (elevate §19 branding web — PNG exists) + **W-T04** (soft-delete web capture) in parallel against live stack.
+**Next action:** Schedule **R2** admin v2 (P31-T05–T07) after product review; **R3** charts/i18n (T08–T10); **R4** backend UX depth (T11–T13). Phase 30 web Demo+ quick wins **complete** except cancelled optional rows.

@@ -817,6 +817,15 @@ Error → cause → fix → prevention test. **Check this before debugging.**
 | **Fix** | Assert `200` and `deleted_at is not None`; use restore endpoint to undo |
 | **Test** | `test_health.py::test_customer_crud_and_audit`; `test_crm_e2e.py::test_lead_crud` |
 
+### Web soft-delete restore PNG capture — GET 404 on deleted record
+
+| | |
+|--|--|
+| **Symptom** | `capture-web-phase30.mjs --only=w1-restore` times out waiting for Restore button; entity record shows load error |
+| **Cause** | `GET /entities/{code}/records/{id}` returns **404** when `deleted_at` is set (`repository._get_row` with `allow_deleted=False`); web record page cannot load deleted rows by URL alone (mobile keeps delete response in memory) |
+| **Fix** | Capture script: auth `page.request.delete`, then **Playwright route fulfill** on GET with DELETE response body; seed SKU-PKG-7001 `11111111-1111-4111-8111-111111111118`; restore after capture |
+| **Test** | `node scripts/capture-web-phase30.mjs --only=w1-restore` → `phase14-web-soft-delete-restore.png`; karma `entity-record` restore header spec |
+
 ### Product grid still shows 2 rows after seed expansion
 
 | | |

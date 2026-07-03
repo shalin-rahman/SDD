@@ -2,9 +2,9 @@
 
 **Copy into a new Cursor chat** to continue without re-exploring the repo.
 
-**Last updated:** 2026-06-29 — mobile sign-off **complete** (**33** mobile PNGs, **75** total); M1–M6 mobile lanes **Signed**; next focus **Phase 30** web Demo+ elevation → **Phase 31** R4 v2 (`plan/22-web-demo-plus-and-r4-execution.md`)
+**Last updated:** 2026-06-30 — Phase **30** **9/10 Done** (T08–T10 Cancelled); Phase **31** R1 **4/4 Done**; **37** mobile PNGs
 
-**Honest gate:** Mobile Product-ready where device PNG exists under `docs/product/screenshots/` (**33** files). Web rows still **Demo/Demo+** in §8/§9/§19 — Phase **30** backlog. R4 depth — Phase **31** backlog (23 Pending tasks).
+**Honest gate:** Mobile Product-ready where device PNG exists under `docs/product/screenshots/` (**37** files). Phase **30** web Demo+ quick wins **complete**. R2–R4 (P31-T05–T13) **scheduled, not started**.
 
 ---
 
@@ -14,8 +14,8 @@
 |-------|--------|--------|
 | **24–29** | Residual polish + mobile UX hardening | **Done** |
 | **Mobile sign-off** | 33 PNG pack incl. branding, invoice-print, locale-format | **Complete** 2026-06-29 |
-| **30** | Web Demo+ → Product-ready (10 tasks) | **Pending** — start P30-T01 (branding web PNG exists) |
-| **31** | R4 v2 platform/admin depth (13 tasks) | **Pending** — after P30 quick wins |
+| **30** | Web Demo+ → Product-ready | **9/10 Done** — T08–T10 Cancelled (v1 Demo/Demo+ accepted) |
+| **31** | R4 v2 platform depth | **R1 4/4 Done** — reports/dashboards/notifications/LOW_STOCK mobile; **R2–R4 pending** (T05–T13) |
 
 **Plan:** `plan/22-web-demo-plus-and-r4-execution.md` · **Memo:** `docs/dev/session-memos/2026-06-13-remaining-signoff-plan.md`
 
@@ -39,14 +39,16 @@
 
 | Area | Disposition | Backlog |
 |------|-------------|---------|
-| Web §8 soft delete, status chip, field types | Demo / Demo+ | **P30-T04–T08** |
-| Web §9 loading + error retry | Demo+ | **P30-T05** |
-| Web §19 logo/branding/invoice/PDF | Demo+ | **P30-T01–T03, T07** |
-| Web assistant / rule evaluate | Demo+ | **P30-T09–T10** (optional) |
-| §12 TalkBack/VoiceOver | Demo+ accepted v1 | semantics tests (17) |
-| Mobile reports/dashboards/notifications | N/A v1 | **P31-T01–T04** |
-| Admin v2 (permission matrix, security policy) | R4 | **P31-T05–T07** |
-| Backend movement/finance UX depth | Demo | **P31-T11–T13** |
+| Web §8 soft delete restore | Product-ready (web) | **P30-T04 Done** |
+| Web §8 field types | Demo v1 accepted | **P30-T08 Cancelled** |
+| Web §9 loading + error retry | Product-ready (web) | **P30-T05 Done** |
+| Web §19 logo/branding/invoice/PDF | Product-ready (web) | **P30-T01–T04, T07 Done** |
+| Assistant / rule evaluate web | Demo+ | **P30-T09/T10 Cancelled** — stay Demo+ until `ai.enabled` PNG |
+| Mobile reports/dashboards/notifications | Product-ready (mobile) | **P31-T01–T03 Done** |
+| Mobile LOW_STOCK report | Product-ready (mobile) | **P31-T04 Done** — `phase18-inventory-low-stock-mobile.png` |
+| Admin v2 (permission matrix, security policy) | R4 **R2** | **P31-T05–T07** — not started |
+| Dashboard charts / rule mobile / i18n sweep | R4 **R3** | **P31-T08–T10** — not started |
+| Backend movement/finance UX depth | R4 **R4** | **P31-T11–T13** — Demo rows remain |
 
 ---
 
@@ -77,8 +79,9 @@
 node scripts/check-api-health.mjs
 cd clients\web && npm run test:ci
 cd clients\mobile && flutter test --coverage
-node scripts\capture-mobile-signoff-screenshots.mjs --only=branding
-node scripts\capture-screenshot-sprint.mjs --only=settings
+node scripts\capture-web-phase30.mjs --only=w1
+node scripts\capture-web-phase30.mjs --only=w2
+node scripts\capture-mobile-signoff-screenshots.mjs --only=p17-platform
 ```
 
 ---

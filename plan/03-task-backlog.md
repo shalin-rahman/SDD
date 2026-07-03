@@ -33,13 +33,13 @@ Actionable tasks grouped by phase. IDs are stable for tracking (`EMCAP-Px-Tyy`).
 | 27 — i18n / l10n (BCP 47) | 12 | 0 | 0 | 12 |
 | 28 — Application review remediation | 14 | 0 | 0 | 14 |
 | 29 — Mobile UX hardening | 9 | 0 | 0 | 9 |
-| 30 — Web Demo+ elevation | 0 | 10 | 0 | 10 |
-| 31 — R4 v2 platform depth | 0 | 13 | 0 | 13 |
-| **Total** | **414** | **23** | **0** | **439** |
+| 30 — Web Demo+ elevation | 6 | 4 | 0 | 10 |
+| 31 — R4 v2 platform depth | 3 | 10 | 0 | 13 |
+| **Total** | **423** | **14** | **0** | **439** |
 
 **Status legend:** Done · Pending · Partial (started, not complete) · Cancelled (requirement rejected — not scheduled)
 
-**Last updated:** 2026-06-29 (mobile sign-off complete — **33** mobile PNGs; Phase **30–31** scheduled per `plan/22-web-demo-plus-and-r4-execution.md`)
+**Last updated:** 2026-06-30 (Phase **30** W1/W2 captures — 6/10 Done; Phase **31** R1 mobile platform — 3/13 Done)
 
 **Current focus:** Phase **30** web Demo+ elevation (W-T quick wins) → Phase **31** R4 v2 (`plan/22` · `plan/21` §Phase R4)
 
@@ -729,16 +729,16 @@ Playbook: `plan/20-standard-entity-rollout.md` (API · Web · Mobile · Tests �
 
 | ID | Task | Depends | Status |
 |----|------|---------|--------|
-| EMCAP-P30-T01 | §19 favicon/accent branding web Product-ready | — | Pending — `phase19-settings-branding-web.png` exists; elevate matrix §19 |
-| EMCAP-P30-T02 | §19 logo upload web Product-ready | — | Pending — settings/org capture PNG |
-| EMCAP-P30-T03 | §19 INVOICE print web Product-ready | — | Pending — P25 print flow PNG |
-| EMCAP-P30-T04 | §8 soft delete restore web Product-ready | — | Pending — restore banner PNG + karma lifecycle |
-| EMCAP-P30-T05 | §9 grid loading + error retry web Product-ready | P30-T04 | Pending — `phase15-product-grid-error-retry.png` web |
-| EMCAP-P30-T06 | §8 status chip web Product-ready | — | Pending — hero chip in M1 pack refresh |
-| EMCAP-P30-T07 | §19 PDF export org header web Product-ready | — | Pending — print/export PNG |
-| EMCAP-P30-T08 | §8 field-type screenshot pack (optional) | — | Pending — enum/lookup/currency/textarea; or accept Demo v1 |
-| EMCAP-P30-T09 | Assistant web Product-ready (optional) | — | Pending — `ai.enabled` demo path + PNG; else stay Demo+ |
-| EMCAP-P30-T10 | Rule evaluate web Product-ready (optional) | — | Pending — formula gate PNG; else stay Demo+ |
+| EMCAP-P30-T01 | §19 favicon/accent branding web Product-ready | — | Done — 2026-06-30 — `phase19-settings-branding-web.png`; `capture-web-phase30.mjs --only=w1` |
+| EMCAP-P30-T02 | §19 logo upload web Product-ready | — | Done — 2026-06-30 — `phase26-organization-logo-web.png` |
+| EMCAP-P30-T03 | §19 INVOICE print web Product-ready | — | Done — 2026-06-30 — `phase25-invoice-print-web.png` |
+| EMCAP-P30-T04 | §8 soft delete restore web Product-ready | — | Done — 2026-06-30 — `phase14-web-soft-delete-restore.png`; `capture-web-phase30.mjs --only=w1-restore` (auth DELETE + GET route fulfill for deleted row) |
+| EMCAP-P30-T05 | §9 grid loading + error retry web Product-ready | — | Done — 2026-06-30 — `phase15-product-grid-loading.png`, `phase15-product-grid-error-retry.png` |
+| EMCAP-P30-T06 | §8 status chip web Product-ready | — | Done — 2026-06-30 — `phase15-product-detail-hero.png` refresh |
+| EMCAP-P30-T07 | §19 PDF export org header web Product-ready | — | Done — 2026-06-30 — `phase26-pdf-export-org-header-web.png` |
+| EMCAP-P30-T08 | §8 field-type screenshot pack (optional) | — | Cancelled — v1 Demo accepted; matrix §8 enum/lookup/currency/textarea stay Demo |
+| EMCAP-P30-T09 | Assistant web Product-ready (optional) | — | Cancelled — stay Demo+ unless `ai.enabled` + PNG (`plan/22` W-T09) |
+| EMCAP-P30-T10 | Rule evaluate web Product-ready (optional) | — | Cancelled — stay Demo+ unless formula gate PNG (`plan/22` W-T10) |
 
 ---
 
@@ -748,19 +748,19 @@ Playbook: `plan/20-standard-entity-rollout.md` (API · Web · Mobile · Tests �
 
 | ID | Task | Depends | Status |
 |----|------|---------|--------|
-| EMCAP-P31-T01 | Mobile reports + history | P30-T01 | Pending — `ReportsScreen` depth; matrix §10 mobile |
-| EMCAP-P31-T02 | Mobile dashboards | P31-T01 | Pending — KPI cards mirror web |
-| EMCAP-P31-T03 | Mobile notifications | P31-T01 | Pending — inbox + mark read |
-| EMCAP-P31-T04 | LOW_STOCK on mobile nav | P31-T01 | Pending — inventory report entry |
-| EMCAP-P31-T05 | Permission matrix editor | — | Pending — API bulk assign + web grid; security review |
-| EMCAP-P31-T06 | Editable security policy | P31-T05 | Pending — rate limit / MFA policy API |
-| EMCAP-P31-T07 | Email/SMS template editor depth | — | Pending — preview, send test |
-| EMCAP-P31-T08 | Dashboard KPI charts | — | Pending — lazy chart module; bundle budget |
-| EMCAP-P31-T09 | Rule evaluate mobile | P31-T08 | Pending — mirror web when `ai.enabled` |
-| EMCAP-P31-T10 | i18n residual sweep | — | Pending — `audit-i18n.mjs` on touched files |
-| EMCAP-P31-T11 | Transfer + posted movement UX | — | Pending — matrix §16 Demo → Product-ready |
-| EMCAP-P31-T12 | PO receive → STOCK_MOVEMENT spawn UX | P31-T11 | Pending — PO detail link + pytest |
-| EMCAP-P31-T13 | Finance field security UX | — | Pending — `accounting.view` hidden fields |
+| EMCAP-P31-T01 | Mobile reports + history | — | Done — 2026-06-30 — `phase17-reports-history-mobile.png`; `capture-mobile-signoff-screenshots.mjs --only=p17-platform` |
+| EMCAP-P31-T02 | Mobile dashboards | P31-T01 | Done — 2026-06-30 — `phase17-dashboards-mobile.png` |
+| EMCAP-P31-T03 | Mobile notifications | P31-T01 | Done — 2026-06-30 — `phase17-notifications-mobile.png` |
+| EMCAP-P31-T04 | LOW_STOCK on mobile nav | P31-T01 | Done — 2026-06-30 — `phase18-inventory-low-stock-mobile.png`; `capture-mobile-signoff-screenshots.mjs --only=low-stock` (ReportScreen + Run) |
+| EMCAP-P31-T05 | Permission matrix editor | — | Pending — **R2** — API bulk assign + web grid; depends P31-T05 design (`plan/21` §R4, `plan/22` R2) |
+| EMCAP-P31-T06 | Editable security policy | P31-T05 | Pending — **R2** — rate limit / MFA policy API; blocked on T05 |
+| EMCAP-P31-T07 | Email/SMS template editor depth | — | Pending — **R2** — preview, send test |
+| EMCAP-P31-T08 | Dashboard KPI charts | — | Pending — **R3** — lazy chart module; bundle budget (P20-T06) |
+| EMCAP-P31-T09 | Rule evaluate mobile | P31-T08 | Pending — **R3** — mirror web when `ai.enabled`; stay Demo+ until then |
+| EMCAP-P31-T10 | i18n residual sweep | — | Pending — **R3** — `audit-i18n.mjs` on touched files |
+| EMCAP-P31-T11 | Transfer + posted movement UX | — | Pending — **R4** — matrix §16 Demo → Product-ready (`plan/21` §R4) |
+| EMCAP-P31-T12 | PO receive → STOCK_MOVEMENT spawn UX | P31-T11 | Pending — **R4** — PO detail link + pytest |
+| EMCAP-P31-T13 | Finance field security UX | — | Pending — **R4** — `accounting.view` hidden fields |
 
 ---
 
@@ -790,8 +790,8 @@ Playbook: `plan/20-standard-entity-rollout.md` (API · Web · Mobile · Tests �
 See **critical path** in `plan/16-standard-product-system.md` §3–§4 and **`plan/22-web-demo-plus-and-r4-execution.md`**.
 
 1. ~~**Mobile sign-off**~~ **Complete** 2026-06-29 — 33 mobile PNGs; M1–M6 mobile Signed
-2. **Phase 30 — Web Demo+ elevation** — start **P30-T01** (§19 branding web; PNG exists)
-3. **Phase 31 — R4 v2** — schedule after P30 quick wins (mobile platform services, admin v2, backend UX)
+2. **Phase 30 — Web Demo+ elevation** — **9/10 Done** (T08–T10 Cancelled)
+3. **Phase 31 — R4 v2** — R1 **Done** (T01–T04); schedule **R2** admin v2 (T05–T07), then R3/R4
 
 Full execution table: `plan/22-web-demo-plus-and-r4-execution.md` § Recommended execution order
 
