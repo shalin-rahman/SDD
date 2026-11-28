@@ -9,13 +9,16 @@ import { MatTableModule } from '@angular/material/table';
 
 import { EmcapApiService } from '../../services/emcap-api.service';
 import { AdminFormPanelComponent } from '../../shared/admin/admin-form-panel.component';
+import { EmptyStateComponent } from '../../shared/layout/empty-state.component';
+import { LoadingPanelComponent } from '../../shared/layout/loading-panel.component';
 import { AdminListToolbarComponent } from '../../shared/admin/admin-list-toolbar.component';
 import { PermissionPickerComponent } from '../../shared/admin/permission-picker.component';
 import { DetailPlaceholderComponent } from '../../shared/layout/detail-placeholder.component';
 import { MasterDetailLayoutComponent } from '../../shared/layout/master-detail-layout.component';
-import { PageHeaderComponent } from '../../shared/layout/page-header.component';
+import { PageHeaderComponent, type PageBreadcrumb } from '../../shared/layout/page-header.component';
 import { LayoutService } from '../../shared/services/layout.service';
 import { I18nService } from '../../shared/services/i18n.service';
+import { groupPermissions, permissionGroupSummary } from '../../shared/utils/permission.util';
 
 interface AdminRole {
   id: string;
@@ -38,6 +41,8 @@ interface AdminRole {
     MasterDetailLayoutComponent,
     AdminListToolbarComponent,
     AdminFormPanelComponent,
+    EmptyStateComponent,
+    LoadingPanelComponent,
     PermissionPickerComponent,
     DetailPlaceholderComponent,
   ],
@@ -50,19 +55,46 @@ export class AdminRolesComponent implements OnInit, OnDestroy {
   readonly i18n = inject(I18nService);
   private readonly destroy$ = new Subject<void>();
 
+  adminBreadcrumbs(): PageBreadcrumb[] {
+    return [
+      { label: this.i18n.t('shell.breadcrumb.admin') },
+      { label: this.i18n.t('admin.roles.title') },
+    ];
+  }
+
   roles: AdminRole[] = [];
   allPermissions: string[] = [];
+  loading = true;
   loadError = '';
+  saveError = '';
+  fieldErrors: { code?: string; name?: string; permissions?: string } = {};
   selectedId: string | null = null;
   creating = false;
   mobileDetailOpen = false;
   isMobile = false;
+
+  searchTerm = '';
 
   draftCode = '';
   draftName = '';
   draftPermissions: string[] = [];
 
   displayedColumns = ['code', 'name', 'permissions'];
+  readonly permissionGroups = groupPermissions;
+  readonly permissionGroupSummary = permissionGroupSummary;
+
+  get filteredRoles(): AdminRole[] {
+    const q = this.searchTerm.trim().toLowerCase();
+    if (!q) {
+      return this.roles;
+    }
+    return this.roles.filter(
+      (role) =>
+        role.code.toLowerCase().includes(q) ||
+        role.name.toLowerCase().includes(q) ||
+        permissionGroupSummary(role.permissions).toLowerCase().includes(q),
+    );
+  }
 
   ngOnInit(): void {
     this.layout.isMobile$.pipe(takeUntil(this.destroy$)).subscribe((mobile) => {
@@ -88,6 +120,7 @@ export class AdminRolesComponent implements OnInit, OnDestroy {
   }
 
   async reload(): Promise<void> {
+    this.loading = true;
     this.loadError = '';
     try {
       const [rolesPayload, permissionsPayload] = await Promise.all([
@@ -97,11 +130,14 @@ export class AdminRolesComponent implements OnInit, OnDestroy {
       this.roles = rolesPayload.roles as unknown as AdminRole[];
       this.allPermissions = permissionsPayload.permissions;
     } catch (err) {
-      this.loadError = err instanceof Error ? err.message : 'Failed to load roles';
+      this.loadError = err instanceof Error ? err.message : this.i18n.t('admin.roles.loadFailed');
+    } finally {
+      this.loading = false;
     }
   }
 
   selectRole(role: AdminRole): void {
+    this.clearFormErrors();
     this.creating = false;
     this.selectedId = role.id;
     this.draftCode = role.code;
@@ -113,6 +149,7 @@ export class AdminRolesComponent implements OnInit, OnDestroy {
   }
 
   startCreate(): void {
+    this.clearFormErrors();
     this.creating = true;
     this.selectedId = null;
     this.draftCode = '';
@@ -131,9 +168,37 @@ export class AdminRolesComponent implements OnInit, OnDestroy {
 
   onPermissionsChange(permissions: string[]): void {
     this.draftPermissions = permissions;
+    delete this.fieldErrors.permissions;
+  }
+
+  clearFormErrors(): void {
+    this.saveError = '';
+    this.fieldErrors = {};
+  }
+
+  validateForm(): boolean {
+    this.saveError = '';
+    this.fieldErrors = {};
+    let valid = true;
+    if (!this.selected && !this.draftCode.trim()) {
+      this.fieldErrors.code = this.i18n.t('admin.roles.validation.codeRequired');
+      valid = false;
+    }
+    if (!this.draftName.trim()) {
+      this.fieldErrors.name = this.i18n.t('admin.roles.validation.nameRequired');
+      valid = false;
+    }
+    if (this.draftPermissions.length === 0) {
+      this.fieldErrors.permissions = this.i18n.t('admin.roles.validation.permissionsRequired');
+      valid = false;
+    }
+    return valid;
   }
 
   async save(): Promise<void> {
+    if (!this.validateForm()) {
+      return;
+    }
     try {
       let savedId = this.selectedId;
       if (this.selected) {
@@ -163,14 +228,7 @@ export class AdminRolesComponent implements OnInit, OnDestroy {
         this.mobileDetailOpen = true;
       }
     } catch (err) {
-      this.loadError = err instanceof Error ? err.message : 'Save failed';
+      this.saveError = err instanceof Error ? err.message : this.i18n.t('admin.roles.saveFailed');
     }
-  }
-
-  permissionSummary(role: AdminRole): string {
-    if (role.permissions.length <= 3) {
-      return role.permissions.join(', ');
-    }
-    return `${role.permissions.slice(0, 3).join(', ')} (+${role.permissions.length - 3})`;
   }
 }

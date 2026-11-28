@@ -9,19 +9,44 @@
     <span>{{ pageLabel }}</span>
     <button type="button" (click)="nextPage.emit()" [disabled]="page >= totalPages">{{ i18n.t('grid.next') }}</button>
     <button type="button" (click)="toggleGroup.emit()">{{ groupBy ? i18n.t('grid.ungroup') : i18n.t('grid.group') }}</button>
+    @if (hasExportOptions) {
+      <button type="button" class="data-grid__export-trigger" [matMenuTriggerFor]="exportMenu">
+        {{ i18n.t('grid.exportMenu') }}
+      </button>
+      <mat-menu #exportMenu="matMenu">
+        @if (exportCsv) {
+          <button mat-menu-item type="button" (click)="exportCsvClick.emit()">
+            {{ i18n.t('grid.exportCsv') }}
+          </button>
+        }
+        @if (exportExcel) {
+          <button mat-menu-item type="button" (click)="exportExcelClick.emit()">
+            {{ i18n.t('grid.exportExcel') }}
+          </button>
+        }
+        @if (exportPdf) {
+          <button mat-menu-item type="button" (click)="exportPdfClick.emit()">
+            {{ i18n.t('grid.exportPdf') }}
+          </button>
+        }
+        @if (bulkActions && exportCsv) {
+          <button
+            mat-menu-item
+            type="button"
+            [disabled]="selectedCount === 0"
+            (click)="bulkExportClick.emit()"
+          >
+            {{ i18n.t('grid.bulkExport') }}
+          </button>
+        }
+      </mat-menu>
+    }
   </div>
 
-  @if (exportCsv || exportExcel || exportPdf) {
-    <div class="data-grid__export">
-      @if (exportCsv) {
-        <button type="button" (click)="exportCsvClick.emit()">{{ i18n.t('grid.exportCsv') }}</button>
-      }
-      @if (exportExcel) {
-        <button type="button" (click)="exportExcelClick.emit()">{{ i18n.t('grid.exportExcel') }}</button>
-      }
-      @if (exportPdf) {
-        <button type="button" (click)="exportPdfClick.emit()">{{ i18n.t('grid.exportPdf') }}</button>
-      }
+  @if (bulkActions && selectedCount > 0) {
+    <div class="data-grid__bulk">
+      <span>{{ selectedCount }} {{ i18n.t('grid.selectedCount') }}</span>
+      <button type="button" (click)="bulkDeleteClick.emit()">{{ i18n.t('grid.bulkDelete') }}</button>
     </div>
   }
 
@@ -29,9 +54,35 @@
     <p class="data-grid__status">{{ statusLine }}</p>
   }
 
+  @if (loading) {
+    <app-loading-panel [message]="i18n.t('common.loading')" [inline]="true" />
+  } @else if (isEmpty) {
+    <app-empty-state
+      [message]="i18n.t('grid.empty')"
+      [actionLabel]="i18n.t('entity.new')"
+      (action)="createRecord.emit()"
+    />
+  } @else {
   <div class="data-grid__scroll">
-    <table class="data-grid__table">
+    <table
+      #dataTable
+      class="data-grid__table"
+      role="grid"
+      [attr.aria-label]="i18n.t('grid.tableLabel')"
+      (keydown)="handleGridKeydown($event)"
+    >
       <tr>
+        @if (bulkActions) {
+          <th scope="col">
+            <input
+              type="checkbox"
+              [checked]="allPageSelected"
+              [attr.aria-label]="i18n.t('grid.selectAll')"
+              (click)="$event.stopPropagation()"
+              (change)="selectAllToggle.emit()"
+            />
+          </th>
+        }
         @for (field of columnFields; track field) {
           <th
             [style.cursor]="gridRenderer.isSortable(field) ? 'pointer' : 'default'"
@@ -42,6 +93,9 @@
         }
       </tr>
       <tr>
+        @if (bulkActions) {
+          <th></th>
+        }
         @for (field of columnFields; track field) {
           <th>
             @if (gridRenderer.isFilterable(field)) {
@@ -57,21 +111,37 @@
       @for (group of displayGroups; track group.key) {
         @if (groupBy && group.key) {
           <tr>
-            <td [attr.colspan]="columnFields.length">{{ groupBy }}: {{ group.key }}</td>
+            <td [attr.colspan]="columnFields.length + (bulkActions ? 1 : 0)">{{ groupBy }}: {{ group.key }}</td>
           </tr>
         }
         @for (record of group.records; track recordId(record)) {
           <tr
+            class="data-grid__row"
             [class.row-selected]="selectedRecordId === recordId(record)"
+            [class.row-focused]="focusedRowIndex === flatRowIndex(record)"
             [style.cursor]="recordId(record) ? 'pointer' : 'default'"
+            [attr.tabindex]="rowTabIndex(flatRowIndex(record))"
+            [attr.aria-label]="rowAriaLabel(record)"
+            (focus)="onRowFocus(flatRowIndex(record))"
             (click)="recordSelect.emit(record)"
           >
+            @if (bulkActions) {
+              <td (click)="$event.stopPropagation()">
+                <input
+                  type="checkbox"
+                  [checked]="isSelected(record)"
+                  [attr.aria-label]="rowAriaLabel(record)"
+                  (change)="selectionToggle.emit({ record, event: $event })"
+                />
+              </td>
+            }
             @for (field of columnFields; track field) {
-              <td>{{ record[field] }}</td>
+              <td>{{ cellValue(field, record) }}</td>
             }
           </tr>
         }
       }
     </table>
   </div>
+  }
 </div>

@@ -11,10 +11,12 @@ import { MatTableModule } from '@angular/material/table';
 
 import { EmcapApiService } from '../../services/emcap-api.service';
 import { AdminFormPanelComponent } from '../../shared/admin/admin-form-panel.component';
+import { EmptyStateComponent } from '../../shared/layout/empty-state.component';
+import { LoadingPanelComponent } from '../../shared/layout/loading-panel.component';
 import { AdminListToolbarComponent } from '../../shared/admin/admin-list-toolbar.component';
 import { DetailPlaceholderComponent } from '../../shared/layout/detail-placeholder.component';
 import { MasterDetailLayoutComponent } from '../../shared/layout/master-detail-layout.component';
-import { PageHeaderComponent } from '../../shared/layout/page-header.component';
+import { PageHeaderComponent, type PageBreadcrumb } from '../../shared/layout/page-header.component';
 import { LayoutService } from '../../shared/services/layout.service';
 import { I18nService } from '../../shared/services/i18n.service';
 import { formatRoleSummary } from '../../shared/utils/permission.util';
@@ -43,6 +45,8 @@ interface AdminUser {
     MasterDetailLayoutComponent,
     AdminListToolbarComponent,
     AdminFormPanelComponent,
+    EmptyStateComponent,
+    LoadingPanelComponent,
     DetailPlaceholderComponent,
   ],
   templateUrl: './admin-users.component.html',
@@ -54,13 +58,24 @@ export class AdminUsersComponent implements OnInit, OnDestroy {
   readonly i18n = inject(I18nService);
   private readonly destroy$ = new Subject<void>();
 
+  adminBreadcrumbs(): PageBreadcrumb[] {
+    return [
+      { label: this.i18n.t('shell.breadcrumb.admin') },
+      { label: this.i18n.t('admin.users.title') },
+    ];
+  }
+
   users: AdminUser[] = [];
   roles: Array<{ id: string; code: string; name: string }> = [];
+  loading = true;
   loadError = '';
+  saveError = '';
   selectedId: string | null = null;
   creating = false;
   mobileDetailOpen = false;
   isMobile = false;
+
+  searchTerm = '';
 
   draftUsername = '';
   draftPassword = '';
@@ -70,6 +85,19 @@ export class AdminUsersComponent implements OnInit, OnDestroy {
 
   displayedColumns = ['username', 'tenant_id', 'roles', 'active'];
   readonly formatRoleSummary = formatRoleSummary;
+
+  get filteredUsers(): AdminUser[] {
+    const q = this.searchTerm.trim().toLowerCase();
+    if (!q) {
+      return this.users;
+    }
+    return this.users.filter(
+      (user) =>
+        user.username.toLowerCase().includes(q) ||
+        user.tenant_id.toLowerCase().includes(q) ||
+        formatRoleSummary(user.roles).toLowerCase().includes(q),
+    );
+  }
 
   ngOnInit(): void {
     this.layout.isMobile$.pipe(takeUntil(this.destroy$)).subscribe((mobile) => {
@@ -95,6 +123,7 @@ export class AdminUsersComponent implements OnInit, OnDestroy {
   }
 
   async reload(): Promise<void> {
+    this.loading = true;
     this.loadError = '';
     try {
       const [usersPayload, rolesPayload] = await Promise.all([
@@ -104,11 +133,14 @@ export class AdminUsersComponent implements OnInit, OnDestroy {
       this.users = usersPayload.users as unknown as AdminUser[];
       this.roles = rolesPayload.roles as unknown as Array<{ id: string; code: string; name: string }>;
     } catch (err) {
-      this.loadError = err instanceof Error ? err.message : 'Failed to load users';
+      this.loadError = err instanceof Error ? err.message : this.i18n.t('admin.users.loadFailed');
+    } finally {
+      this.loading = false;
     }
   }
 
   selectUser(user: AdminUser): void {
+    this.saveError = '';
     this.creating = false;
     this.selectedId = user.id;
     this.draftUsername = user.username;
@@ -122,6 +154,7 @@ export class AdminUsersComponent implements OnInit, OnDestroy {
   }
 
   startCreate(): void {
+    this.saveError = '';
     this.creating = true;
     this.selectedId = null;
     this.draftUsername = '';
@@ -141,6 +174,7 @@ export class AdminUsersComponent implements OnInit, OnDestroy {
   }
 
   async save(): Promise<void> {
+    this.saveError = '';
     try {
       let savedId = this.selectedId;
       if (this.selected) {
@@ -173,12 +207,15 @@ export class AdminUsersComponent implements OnInit, OnDestroy {
         this.mobileDetailOpen = true;
       }
     } catch (err) {
-      this.loadError = err instanceof Error ? err.message : 'Save failed';
+      this.saveError = err instanceof Error ? err.message : this.i18n.t('admin.users.saveFailed');
     }
   }
 
   async deactivateSelected(): Promise<void> {
     if (!this.selected) {
+      return;
+    }
+    if (!window.confirm(this.i18n.t('admin.users.deactivateConfirm'))) {
       return;
     }
     await this.api.client.deactivateAdminUser(this.selected.id);

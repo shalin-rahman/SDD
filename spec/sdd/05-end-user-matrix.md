@@ -4,7 +4,7 @@ Maps **what a business end user can do in web/mobile shells** vs what `spec/fram
 
 **Legend:** Done · Partial · No · N/A (admin/ops only)
 
-**Last updated:** 2026-06-12 · **CRUD/metadata depth** (Phase 8–9). **Product shell, admin, settings:** see `spec/sdd/06-admin-product-ui-matrix.md` (Phase 12).
+**Last updated:** 2026-06-16 · P18-T13 PRODUCT grid bulk actions (web)
 
 **Companion:** `spec/sdd/04-capability-matrix.md`
 
@@ -23,6 +23,7 @@ Maps **what a business end user can do in web/mobile shells** vs what `spec/fram
 | Delete record | Done | Done | — |
 | Search records (`?q=`) | Done | Done | — |
 | Pagination | Done | Done | — |
+| Grid bulk select / export / soft-delete | Partial | No | P18-T13 — PRODUCT/WAREHOUSE/LEAD `bulk_actions`; web checkbox toolbar + e2e bulk delete |
 | Record detail (notes, docs, audit) | Done | Done | — |
 
 ---
@@ -33,6 +34,7 @@ Maps **what a business end user can do in web/mobile shells** vs what `spec/fram
 |------------|-----|--------|-------|
 | Metadata-driven fields | Done | Done | — |
 | Field types (date, number, checkbox) | Done | Done | — |
+| Field types (select, lookup, currency, textarea) | Done | Demo | P14-T24–T25 web + mobile |
 | Inline validation errors | Done | Done | — |
 | Conditional show/hide | Done | Done | — |
 | Localized labels (`i18n`) | Done | Done | — |
@@ -73,10 +75,10 @@ Maps **what a business end user can do in web/mobile shells** vs what `spec/fram
 
 | Capability | Web | Mobile | Notes |
 |------------|-----|--------|-------|
-| Workflow inbox actions | Done | Done | — |
+| Workflow inbox actions | Done | Done | P17-T02 mobile inbox + entity nav |
 | Workflow instance detail | Done | Done | Web inbox Detail button |
 | Workflow escalate | Done | Done | Web inbox + API |
-| Rule evaluate | Done | Done | Account |
+| Rule evaluate | Done | Done | Settings `/app/settings/rules` (P17-T11); not Account |
 | Start workflow from record | Done | Done | — |
 | SLA / due date display | Done | Done | — |
 | Reports run | Done | Done | — |
@@ -84,7 +86,7 @@ Maps **what a business end user can do in web/mobile shells** vs what `spec/fram
 | Dashboards | Done | Done | — |
 | Notifications (multi-channel) | Done | Done | — |
 | Document upload + list | Done | Done | — |
-| Document preview / versions | Done | Done | — |
+| Document preview / versions | Done | Done | P17-T07 mobile dialog + util |
 | REST dispatch | Done | Done | — |
 | Kafka publish | Done | Done | Account |
 | SOAP invoke | Done | Done | Account |
@@ -103,7 +105,9 @@ Maps **what a business end user can do in web/mobile shells** vs what `spec/fram
 | Inventory | Done | PRODUCT, WAREHOUSE |
 | CRM | Done | LEAD, CONTACT |
 | Demo | Done | CUSTOMER |
-| Accounting | Done | ACCOUNT, JOURNAL_ENTRY |
+| Accounting | Done | ACCOUNT, JOURNAL_ENTRY, JOURNAL_ENTRY_LINE — P25 double-entry post + balance rollup; demo seed `accounting.json` (5 accounts, draft + posted JE with lines) |
+| Procurement | Done | SUPPLIER, PURCHASE_ORDER, PURCHASE_ORDER_LINE, VENDOR_PAYMENT — P25 validators + web/mobile UX (P25-T07–T10); demo seed `procurement.json` |
+| Sales | Done | SALES_ORDER, SALES_ORDER_LINE, INVOICE, CUSTOMER_PAYMENT — P25 validators + web/mobile UX (P25-T07–T10); demo seed `sales.json` |
 | HRM | Done | EMPLOYEE, LEAVE_REQUEST |
 | POS | Done | SALE, TERMINAL |
 

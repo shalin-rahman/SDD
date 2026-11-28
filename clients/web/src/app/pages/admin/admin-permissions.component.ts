@@ -4,7 +4,9 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 
 import { EmcapApiService } from '../../services/emcap-api.service';
-import { PageHeaderComponent } from '../../shared/layout/page-header.component';
+import { EmptyStateComponent } from '../../shared/layout/empty-state.component';
+import { LoadingPanelComponent } from '../../shared/layout/loading-panel.component';
+import { PageHeaderComponent, type PageBreadcrumb } from '../../shared/layout/page-header.component';
 import { I18nService } from '../../shared/services/i18n.service';
 import {
   groupPermissions,
@@ -22,7 +24,7 @@ interface AdminRole {
 @Component({
   selector: 'app-admin-permissions',
   standalone: true,
-  imports: [RouterModule, MatButtonModule, MatIconModule, PageHeaderComponent],
+  imports: [RouterModule, MatButtonModule, MatIconModule, PageHeaderComponent, EmptyStateComponent, LoadingPanelComponent],
   templateUrl: './admin-permissions.component.html',
   styleUrl: './admin-permissions.component.scss',
 })
@@ -30,8 +32,16 @@ export class AdminPermissionsComponent implements OnInit {
   private readonly api = inject(EmcapApiService);
   readonly i18n = inject(I18nService);
 
+  adminBreadcrumbs(): PageBreadcrumb[] {
+    return [
+      { label: this.i18n.t('shell.breadcrumb.admin') },
+      { label: this.i18n.t('admin.permissions.title') },
+    ];
+  }
+
   roles: AdminRole[] = [];
   groups: PermissionGroup[] = [];
+  loading = true;
   loadError = '';
 
   ngOnInit(): void {
@@ -39,6 +49,7 @@ export class AdminPermissionsComponent implements OnInit {
   }
 
   async reload(): Promise<void> {
+    this.loading = true;
     this.loadError = '';
     try {
       const [rolesPayload, permissionsPayload] = await Promise.all([
@@ -48,7 +59,9 @@ export class AdminPermissionsComponent implements OnInit {
       this.roles = rolesPayload.roles as unknown as AdminRole[];
       this.groups = groupPermissions(permissionsPayload.permissions);
     } catch (err) {
-      this.loadError = err instanceof Error ? err.message : 'Failed to load permissions';
+      this.loadError = err instanceof Error ? err.message : this.i18n.t('admin.permissions.loadFailed');
+    } finally {
+      this.loading = false;
     }
   }
 

@@ -11,7 +11,12 @@ import {
   type ModuleNavGroup,
   type PlatformNavLink,
 } from '../../services/shell-nav.util';
+import {
+  parseOrganizationProfile,
+  resolveOrganizationLogoPreviewUrl,
+} from '../utils/organization-profile.util';
 import { extractModuleToggles, extractUserPermissions } from '../utils/tenant.util';
+import { ThemeService } from './theme.service';
 
 export interface ShellContextState {
   tenantLine: string;
@@ -28,6 +33,7 @@ export class ShellContextService {
   private readonly api = inject(EmcapApiService);
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly theme = inject(ThemeService);
 
   readonly tenantLine = signal('');
   readonly multiTenant = signal(false);
@@ -36,14 +42,24 @@ export class ShellContextService {
   readonly navGroups = signal<ModuleNavGroup[]>([]);
   readonly platformLinks = signal<PlatformNavLink[]>([]);
   readonly menus = signal<MenuItem[]>([]);
+  readonly navLoadError = signal('');
+  readonly navEmpty = signal(false);
 
   async load(): Promise<ShellContextState> {
     let modules: Record<string, { enabled?: boolean }> | undefined;
     let userPermissions = ['*.*'];
 
+    let platformConfig: Record<string, unknown> = {};
     try {
-      const config = await this.api.client.getPlatformConfig();
-      modules = extractModuleToggles(config);
+      platformConfig = await this.api.client.getPlatformConfig();
+      modules = extractModuleToggles(platformConfig);
+      const orgProfile = parseOrganizationProfile({}, platformConfig);
+      this.theme.applyTenantSecondary(orgProfile.secondaryColor);
+      const faviconHref = resolveOrganizationLogoPreviewUrl(
+        orgProfile.faviconUrl,
+        this.api.client.getBaseUrl(),
+      );
+      this.theme.applyFavicon(faviconHref);
     } catch {
       modules = undefined;
     }
@@ -69,8 +85,12 @@ export class ShellContextService {
       const tenantsPayload = await this.api.client.listTenants();
       tenants = tenantsPayload.tenants;
       multiTenant = health.multi_tenant;
-      if (tenantsPayload.white_label) {
-        document.documentElement.style.setProperty('--emcap-primary', '#1a56db');
+      const tenantMap = tenantsPayload.tenants as unknown as Record<string, Record<string, unknown>>;
+      const activeTenantId = this.auth.getTenantId();
+      const activeTenant = tenantMap[activeTenantId] ?? tenantMap['default'];
+      const primaryColor = activeTenant?.['primary_color'] as string | undefined;
+      if (tenantsPayload.white_label || primaryColor) {
+        this.theme.applyTenantPrimary(primaryColor);
       }
       if (multiTenant && tenants.length > 0) {
         selectedTenant = this.auth.getTenantId();
@@ -90,6 +110,8 @@ export class ShellContextService {
       filteredMenus = filterMenus(menus, userPermissions, modules);
       this.menus.set(filteredMenus);
       this.navGroups.set(groupMenusByModule(filteredMenus));
+      this.navLoadError.set('');
+      this.navEmpty.set(filteredMenus.length === 0);
 
       const url = this.router.url.replace(/\/$/, '');
       if (filteredMenus.length > 0 && (url === '/app' || url.endsWith('/app'))) {
@@ -98,6 +120,8 @@ export class ShellContextService {
     } catch {
       this.menus.set([]);
       this.navGroups.set([]);
+      this.navLoadError.set('shell.nav.loadFailed');
+      this.navEmpty.set(false);
     }
 
     return {

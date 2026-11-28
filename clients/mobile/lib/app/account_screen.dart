@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
 
 import '../api/emcap_client.dart';
@@ -17,9 +15,9 @@ class AccountScreen extends StatefulWidget {
 class _AccountScreenState extends State<AccountScreen> {
   late Future<_AccountData> _future;
   final _mfaCode = TextEditingController();
-  final _dispatchUrl = TextEditingController(text: 'https://httpbin.org/post');
-  final _dispatchPayload = TextEditingController(text: '{"ping":true}');
   String? _mfaSecret;
+  int _mfaStep = 1;
+  String? _mfaError;
 
   @override
   void initState() {
@@ -30,8 +28,6 @@ class _AccountScreenState extends State<AccountScreen> {
   @override
   void dispose() {
     _mfaCode.dispose();
-    _dispatchUrl.dispose();
-    _dispatchPayload.dispose();
     super.dispose();
   }
 
@@ -41,7 +37,8 @@ class _AccountScreenState extends State<AccountScreen> {
     final permissions = await widget.client.getPermissions();
     final roles = await widget.client.getRoles();
     final config = await widget.client.getPlatformConfig();
-    final modules = config['modules'] as Map<String, dynamic>? ?? {};
+    final modulesRaw = config['modules'];
+    final modules = modulesRaw is Map ? Map<String, dynamic>.from(modulesRaw) : <String, dynamic>{};
     final paymentsEnabled = (modules['payments'] as Map?)?['enabled'] == true;
     return _AccountData(
       health: health,
@@ -65,7 +62,13 @@ class _AccountScreenState extends State<AccountScreen> {
             );
           }
           if (!snapshot.hasData) {
-            return const Center(child: CircularProgressIndicator());
+            return Semantics(
+              label: EmcapLocale.t('a11y.screenReader.loading'),
+              liveRegion: true,
+              child: ExcludeSemantics(
+                child: Center(child: Text(EmcapLocale.t('common.loading'))),
+              ),
+            );
           }
           final data = snapshot.data!;
           return ListView(
@@ -78,35 +81,60 @@ class _AccountScreenState extends State<AccountScreen> {
                 Text(EmcapLocale.t('platform.account.whiteLabelEnabled')),
               const SizedBox(height: 12),
               Text(EmcapLocale.t('platform.account.mfa'), style: Theme.of(context).textTheme.titleMedium),
+              _MfaStepIndicator(activeStep: _mfaStep),
+              if (_mfaError != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(_mfaError!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                ),
               if (_mfaSecret != null)
                 Text('${EmcapLocale.t('platform.account.mfaSecret')}: $_mfaSecret'),
-              TextField(
-                controller: _mfaCode,
-                decoration: InputDecoration(labelText: EmcapLocale.t('platform.account.totpCode')),
-              ),
+              if (_mfaStep >= 2)
+                TextField(
+                  controller: _mfaCode,
+                  decoration: InputDecoration(labelText: EmcapLocale.t('platform.account.totpCode')),
+                ),
               Row(
                 children: [
                   TextButton(
                     onPressed: () async {
-                      final result = await widget.client.enrollMfa();
-                      setState(() => _mfaSecret = '${result['secret']}');
+                      setState(() {
+                        _mfaError = null;
+                      });
+                      try {
+                        final result = await widget.client.enrollMfa();
+                        setState(() {
+                          _mfaSecret = '${result['secret']}';
+                          _mfaStep = 2;
+                        });
+                      } catch (err) {
+                        if (!mounted) return;
+                        setState(() => _mfaError = EmcapLocale.t('platform.account.mfaEnrollFailed'));
+                      }
                     },
                     child: Text(EmcapLocale.t('platform.account.enrollMfa')),
                   ),
-                  TextButton(
-                    onPressed: () async {
-                      final result = await widget.client.verifyMfa(_mfaCode.text);
-                      widget.client.setToken(
-                        result['access_token'] as String,
-                        widget.client.getTenantId(),
-                      );
-                      if (!context.mounted) return;
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text(EmcapLocale.t('platform.account.mfaVerified'))),
-                      );
-                    },
-                    child: Text(EmcapLocale.t('platform.account.verifyMfa')),
-                  ),
+                  if (_mfaStep >= 2)
+                    TextButton(
+                      onPressed: () async {
+                        setState(() => _mfaError = null);
+                        try {
+                          final result = await widget.client.verifyMfa(_mfaCode.text);
+                          widget.client.setToken(
+                            result['access_token'] as String,
+                            widget.client.getTenantId(),
+                          );
+                          if (!context.mounted) return;
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text(EmcapLocale.t('platform.account.mfaVerified'))),
+                          );
+                        } catch (err) {
+                          if (!mounted) return;
+                          setState(() => _mfaError = EmcapLocale.t('platform.account.mfaVerifyFailed'));
+                        }
+                      },
+                      child: Text(EmcapLocale.t('platform.account.verifyMfa')),
+                    ),
                 ],
               ),
               const SizedBox(height: 12),
@@ -122,73 +150,11 @@ class _AccountScreenState extends State<AccountScreen> {
               ),
               ...data.roles.map((r) => ListTile(dense: true, title: Text('${r['code'] ?? r['name'] ?? r}'))),
               const SizedBox(height: 12),
-              Text(EmcapLocale.t('account.integrations.title'), style: Theme.of(context).textTheme.titleMedium),
-              Text(EmcapLocale.t('account.integrations.hint'), style: Theme.of(context).textTheme.bodySmall),
-              TextField(
-                controller: _dispatchUrl,
-                decoration: InputDecoration(labelText: EmcapLocale.t('platform.account.restUrl')),
+              Text(
+                EmcapLocale.t('platform.account.integrationsMoved'),
+                style: Theme.of(context).textTheme.bodyMedium,
               ),
-              TextField(
-                controller: _dispatchPayload,
-                decoration: InputDecoration(labelText: EmcapLocale.t('platform.account.jsonPayload')),
-                maxLines: 2,
-              ),
-              ElevatedButton(
-                onPressed: () async {
-                  try {
-                    final payload = _dispatchPayload.text.trim().isEmpty
-                        ? <String, dynamic>{}
-                        : Map<String, dynamic>.from(jsonDecode(_dispatchPayload.text) as Map);
-                    final result = await widget.client.dispatchRestIntegration(_dispatchUrl.text, payload);
-                    if (!context.mounted) return;
-                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$result')));
-                  } catch (err) {
-                    if (!context.mounted) return;
-                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$err')));
-                  }
-                },
-                child: Text(EmcapLocale.t('platform.account.restDispatch')),
-              ),
-              ElevatedButton(
-                onPressed: () async {
-                  final result = await widget.client.publishKafkaIntegration('emcap.events', {'ping': true});
-                  if (!context.mounted) return;
-                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$result')));
-                },
-                child: Text(EmcapLocale.t('platform.account.kafkaPublish')),
-              ),
-              ElevatedButton(
-                onPressed: () async {
-                  final result = await widget.client.invokeSoapIntegration(
-                    'https://example.com/soap',
-                    'Ping',
-                    {},
-                  );
-                  if (!context.mounted) return;
-                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$result')));
-                },
-                child: Text(EmcapLocale.t('platform.account.soapInvoke')),
-              ),
-              ElevatedButton(
-                onPressed: () async {
-                  final result = await widget.client.uploadSftpIntegration(
-                    'sftp.example.com',
-                    '/inbound/data.json',
-                    {'ok': true},
-                  );
-                  if (!context.mounted) return;
-                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$result')));
-                },
-                child: Text(EmcapLocale.t('platform.account.sftpUpload')),
-              ),
-              ElevatedButton(
-                onPressed: () async {
-                  final result = await widget.client.graphqlQuery('{ health { status } }');
-                  if (!context.mounted) return;
-                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$result')));
-                },
-                child: Text(EmcapLocale.t('platform.account.graphqlHealth')),
-              ),
+              const SizedBox(height: 12),
               Text(EmcapLocale.t('platform.account.admin'), style: const TextStyle(fontWeight: FontWeight.bold)),
               FutureBuilder<Map<String, dynamic>>(
                 future: widget.client.getMe(),
@@ -266,4 +232,39 @@ class _AccountData {
   final List<String> permissions;
   final List<Map<String, dynamic>> roles;
   final bool paymentsEnabled;
+}
+
+class _MfaStepIndicator extends StatelessWidget {
+  const _MfaStepIndicator({required this.activeStep});
+
+  final int activeStep;
+
+  @override
+  Widget build(BuildContext context) {
+    final steps = [
+      EmcapLocale.t('platform.account.mfaStep1'),
+      EmcapLocale.t('platform.account.mfaStep2'),
+    ];
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (var i = 0; i < steps.length; i++)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Text(
+                steps[i],
+                style: TextStyle(
+                  fontWeight: activeStep == i + 1 ? FontWeight.w600 : FontWeight.normal,
+                  color: activeStep == i + 1
+                      ? Theme.of(context).colorScheme.primary
+                      : Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 }

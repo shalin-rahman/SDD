@@ -14,6 +14,8 @@ def test_platform_config_endpoint(client: TestClient) -> None:
     assert response.status_code == 200
     body = response.json()
     assert body["modules"]["workflow"]["enabled"] is True
+    assert body["documents"]["storage_backend"] == "filesystem"
+    assert body["documents"]["virus_scan_enabled"] is True
 
 
 def test_customer_entity_registered(client: TestClient) -> None:
@@ -51,7 +53,8 @@ def test_customer_crud_and_audit(client: TestClient) -> None:
     assert len(audit.json()["audit"]) >= 2
 
     delete = client.delete(f"/api/v1/entities/CUSTOMER/records/{record_id}")
-    assert delete.status_code == 204
+    assert delete.status_code == 200
+    assert delete.json()["deleted_at"] is not None
 
 
 def test_menus_and_permissions(client: TestClient) -> None:

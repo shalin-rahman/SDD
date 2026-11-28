@@ -1,0 +1,9 @@
+{
+  "field_names": [
+    "code",
+    "name",
+    "email",
+    "payment_terms",
+    "active"
+  ]
+}

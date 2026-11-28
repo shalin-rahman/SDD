@@ -1,38 +1,57 @@
 <app-page-header
   [title]="i18n.t('admin.security.title')"
   [subtitle]="i18n.t('admin.security.subtitleEditor')"
+  [breadcrumbs]="adminBreadcrumbs()"
+  [showBack]="isMobile && detailOpen"
+  (back)="closeDetail()"
 >
-  <a mat-button routerLink="/app/admin/users">Users</a>
-  <a mat-button routerLink="/app/admin/roles">Roles</a>
-  <a mat-button routerLink="/app/admin/permissions">Permissions</a>
+  <a mat-button routerLink="/app/admin/users">{{ i18n.t('admin.nav.users') }}</a>
+  <a mat-button routerLink="/app/admin/roles">{{ i18n.t('admin.nav.roles') }}</a>
+  <a mat-button routerLink="/app/admin/permissions">{{ i18n.t('admin.nav.permissions') }}</a>
 </app-page-header>
 
 @if (loadError) {
-  <p class="error">{{ loadError }}</p>
+  <app-empty-state
+    [message]="loadError"
+    [actionLabel]="i18n.t('common.retry')"
+    (action)="reload()"
+  />
+} @else {
+@if (!canEditSecurity && !loading) {
+  <p class="settings-hint">{{ i18n.t('admin.security.readOnlyHint') }}</p>
 }
 
-<app-master-detail-layout [detailOpen]="!!selectedEntity">
+@if (loading) {
+  <app-loading-panel [message]="i18n.t('common.loading')" />
+} @else {
+<app-master-detail-layout [detailOpen]="detailOpen">
   <div listPane class="security-entity-list">
-    <table class="admin-table">
-      <thead>
-        <tr>
-          <th>{{ i18n.t('admin.security.entity') }}</th>
-          <th>{{ i18n.t('admin.security.rowAccess') }}</th>
-        </tr>
-      </thead>
-      <tbody>
-        @for (entity of entities; track entity.code) {
-          <tr
-            class="admin-table__row"
-            [class.admin-table__row--selected]="entity.code === selectedCode"
-            (click)="selectEntity(entity.code)"
-          >
-            <td>{{ entity.code }}</td>
-            <td>{{ entity.row_access }}</td>
-          </tr>
-        }
-      </tbody>
-    </table>
+    @if (entities.length === 0) {
+      <app-empty-state [message]="i18n.t('admin.security.emptyEntities')" />
+    } @else {
+      <div class="admin-table-scroll">
+        <table class="admin-table">
+          <thead>
+            <tr>
+              <th>{{ i18n.t('admin.security.entity') }}</th>
+              <th>{{ i18n.t('admin.security.rowAccess') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (entity of entities; track entity.code) {
+              <tr
+                class="admin-table__row"
+                [class.admin-table__row--selected]="entity.code === selectedCode"
+                (click)="selectEntity(entity.code)"
+              >
+                <td>{{ entity.code }}</td>
+                <td>{{ entity.row_access }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
   </div>
 
   @if (selectedEntity; as entity) {
@@ -53,25 +72,69 @@
               <th>{{ i18n.t('admin.security.field') }}</th>
               <th>{{ i18n.t('admin.security.access') }}</th>
               <th>{{ i18n.t('admin.security.requiredPermissions') }}</th>
+              @if (canEditSecurity) {
+                <th>{{ i18n.t('admin.security.colActions') }}</th>
+              }
             </tr>
           </thead>
           <tbody>
             @for (field of entity.fields; track field.name) {
-              <tr>
+              <tr [class.admin-table__row--selected]="fieldEditOpen && editingFieldName === field.name">
                 <td>{{ field.name }}</td>
                 <td>{{ fieldAccessLabel(field.access) }}</td>
                 <td>
                   @if (field.read_roles.length) {
                     {{ field.read_roles.join(', ') }}
                   } @else {
-                    —
+                    {{ i18n.t('common.emptyValue') }}
                   }
                 </td>
+                @if (canEditSecurity) {
+                  <td>
+                    <button
+                      type="button"
+                      mat-button
+                      (click)="openFieldEdit(field.name, field.read_roles); $event.stopPropagation()"
+                    >
+                      {{ i18n.t('admin.security.editField') }}
+                    </button>
+                  </td>
+                }
               </tr>
             }
           </tbody>
         </table>
       </div>
+
+      @if (fieldEditOpen && editingFieldName) {
+        <app-admin-form-panel
+          class="field-edit-panel"
+          [title]="i18n.t('admin.security.fieldEditTitle').replace('{field}', editingFieldName)"
+          [subtitle]="i18n.t('admin.security.fieldEditHint')"
+        >
+          <div actions>
+            <button type="button" mat-button (click)="closeFieldEdit()">
+              {{ i18n.t('common.cancel') }}
+            </button>
+            <button type="button" mat-flat-button color="primary" (click)="saveFieldAccess()">
+              {{ i18n.t('admin.security.saveFieldAccess') }}
+            </button>
+          </div>
+
+          @if (fieldSaveError) {
+            <p class="error">{{ fieldSaveError }}</p>
+          }
+          @if (fieldAccessSaved) {
+            <p class="success-hint">{{ i18n.t('admin.security.fieldAccessSaved') }}</p>
+          }
+
+          <app-permission-picker
+            [permissions]="allPermissions"
+            [selected]="draftReadRoles"
+            (selectedChange)="onFieldPermissionsChange($event)"
+          />
+        </app-admin-form-panel>
+      }
     </div>
   } @else {
     <app-detail-placeholder detailPane [message]="i18n.t('admin.security.selectPlaceholder')" />
@@ -90,11 +153,22 @@
   <h3>{{ i18n.t('admin.security.abacTitle') }}</h3>
   <p class="settings-hint">{{ i18n.t('admin.security.abacHint') }}</p>
   @if (abacError) {
-    <p class="error">{{ abacError }}</p>
-  }
+    <app-empty-state
+      [message]="abacError"
+      [actionLabel]="i18n.t('common.retry')"
+      (action)="loadAbac()"
+    />
+  } @else {
   @if (abacSaved) {
-    <p>{{ i18n.t('admin.security.abacSaved') }}</p>
+    <p class="success-hint">{{ i18n.t('admin.security.abacSaved') }}</p>
   }
+  @if (abacPolicies.length === 0) {
+    <app-empty-state
+      [message]="i18n.t('admin.security.abacEmpty')"
+      [actionLabel]="canEditSecurity ? i18n.t('admin.security.addPolicy') : ''"
+      (action)="addAbacPolicy()"
+    />
+  } @else {
   <div class="admin-table-scroll">
     <table class="admin-table">
       <thead>
@@ -104,7 +178,7 @@
           <th>{{ i18n.t('admin.security.colAttribute') }}</th>
           <th>{{ i18n.t('admin.security.colOperator') }}</th>
           <th>{{ i18n.t('admin.security.colValue') }}</th>
-          @if (canEditAbac) {
+          @if (canEditSecurity) {
             <th></th>
           }
         </tr>
@@ -113,41 +187,49 @@
         @for (policy of abacPolicies; track $index; let idx = $index) {
           <tr>
             <td>
-              @if (canEditAbac) {
-                <input [(ngModel)]="policy.permission" [name]="'perm' + idx" />
+              @if (canEditSecurity) {
+                <input
+                  [(ngModel)]="policy.permission"
+                  [name]="'perm' + idx"
+                  (ngModelChange)="onAbacPermissionChange(idx)"
+                  [class.input-error]="abacFieldErrors[idx]?.permission"
+                />
+                @if (abacFieldErrors[idx]?.permission) {
+                  <span class="field-error">{{ abacFieldErrors[idx].permission }}</span>
+                }
               } @else {
                 {{ policy.permission }}
               }
             </td>
             <td>
-              @if (canEditAbac) {
+              @if (canEditSecurity) {
                 <input [(ngModel)]="policy.effect" [name]="'effect' + idx" />
               } @else {
                 {{ policy.effect }}
               }
             </td>
             <td>
-              @if (canEditAbac) {
+              @if (canEditSecurity) {
                 <input [(ngModel)]="policy.attribute" [name]="'attr' + idx" />
               } @else {
                 {{ policy.attribute }}
               }
             </td>
             <td>
-              @if (canEditAbac) {
+              @if (canEditSecurity) {
                 <input [(ngModel)]="policy.operator" [name]="'op' + idx" />
               } @else {
                 {{ policy.operator }}
               }
             </td>
             <td>
-              @if (canEditAbac) {
+              @if (canEditSecurity) {
                 <input [(ngModel)]="policy.value" [name]="'val' + idx" />
               } @else {
                 {{ policy.value }}
               }
             </td>
-            @if (canEditAbac) {
+            @if (canEditSecurity) {
               <td>
                 <button type="button" mat-button (click)="removeAbacPolicy(idx)">
                   {{ i18n.t('common.delete') }}
@@ -159,7 +241,8 @@
       </tbody>
     </table>
   </div>
-  @if (canEditAbac) {
+  }
+  @if (canEditSecurity && abacPolicies.length > 0) {
     <button type="button" mat-button (click)="addAbacPolicy()">
       {{ i18n.t('admin.security.addPolicy') }}
     </button>
@@ -167,4 +250,26 @@
       {{ i18n.t('admin.security.saveAbac') }}
     </button>
   }
+  <div class="security-abac-test">
+    <h4>{{ i18n.t('admin.security.abacTestTitle') }}</h4>
+    <input
+      [(ngModel)]="abacTestPermission"
+      name="abacTestPermission"
+      [placeholder]="i18n.t('admin.security.abacTestPlaceholder')"
+    />
+    <button type="button" mat-button (click)="testAbacPermission()">
+      {{ i18n.t('admin.security.abacTestRun') }}
+    </button>
+    @if (abacTestError) {
+      <p class="error">{{ abacTestError }}</p>
+    }
+    @if (abacTestAllowed !== null) {
+      <p>
+        {{ abacTestAllowed ? i18n.t('admin.security.abacTestAllowed') : i18n.t('admin.security.abacTestDenied') }}
+      </p>
+    }
+  </div>
+  }
 </section>
+}
+}

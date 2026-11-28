@@ -5,6 +5,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from emcap.admin.organization_profile_service import organization_profile_paths
 from emcap.config.models import PlatformConfig
 from emcap.persistence.database import AdminAuditRow, SettingOverrideRow
 
@@ -47,7 +48,14 @@ ALLOWED_SETTING_PATHS: frozenset[str] = frozenset(
         "audit.immutable",
         "tenants.default.theme",
         "tenants.default.domain",
+        "tenants.default.primary_color",
+        "tenants.default.logo_url",
+        "documents.storage_backend",
+        "documents.max_upload_size_mb",
+        "documents.virus_scan_enabled",
+        "documents.retention_days",
     }
+    | organization_profile_paths()
 )
 
 MASKED_SECRET_VALUE = {"masked": "••••••••", "configured": True}
@@ -120,6 +128,13 @@ def _audit_payload_for(key: str, value: Any) -> dict[str, Any]:
     return {"value": value}
 
 
+def _override_paths(session: Session, allowed: frozenset[str]) -> list[str]:
+    rows = session.query(SettingOverrideRow).filter(
+        SettingOverrideRow.key.in_(allowed)
+    )
+    return sorted(row.key for row in rows.all())
+
+
 def get_settings(session: Session, config: PlatformConfig) -> dict[str, Any]:
     view = _extract_settings_view(config)
     overrides = session.query(SettingOverrideRow).all()
@@ -130,10 +145,12 @@ def get_settings(session: Session, config: PlatformConfig) -> dict[str, Any]:
         ):
             _set_nested(view, row.key, row.value)
     _apply_secret_masks(view, session)
+    override_keys = _override_paths(session, ALLOWED_SETTING_PATHS)
     return {
         "settings": view,
         "editable_paths": sorted(ALLOWED_SETTING_PATHS),
         "write_only_paths": sorted(SECRET_SETTING_PATHS),
+        "override_paths": override_keys,
     }
 
 

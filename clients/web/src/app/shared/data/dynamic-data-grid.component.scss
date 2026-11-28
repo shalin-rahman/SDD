@@ -1,38 +1,100 @@
 .data-grid__toolbar,
-.data-grid__export {
+.data-grid__bulk {
   display: flex;
   gap: 0.5rem;
   align-items: center;
   margin-bottom: 0.5rem;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
 }
 
+.data-grid__export-trigger,
+.data-grid__toolbar button {
+  font-size: var(--emcap-font-body-md, 1rem);
+  color: var(--emcap-text, #1a1a1a);
+  background: transparent;
+  border: 1px solid var(--emcap-border, #e0e0e0);
+  border-radius: var(--emcap-radius-md, 8px);
+  padding: 0.35rem 0.75rem;
+  cursor: pointer;
+  white-space: nowrap;
+
+  &:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--emcap-primary) 8%, var(--emcap-surface));
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}
 .data-grid__status {
   font-size: 0.875rem;
   margin: 0 0 0.5rem;
+  color: var(--emcap-text-muted, #5f6368);
 }
 
 .data-grid__scroll {
   overflow-x: auto;
   max-width: 100%;
   border: 1px solid var(--emcap-border);
-  border-radius: 4px;
-  background: #fff;
+  border-radius: 12px;
+  background: var(--emcap-surface);
 }
 
 .data-grid__table {
   min-width: 100%;
   margin: 0;
+  border-collapse: collapse;
 
   thead th {
     position: sticky;
     top: 0;
-    background: #f5f5f5;
+    background: color-mix(in srgb, var(--emcap-surface) 90%, #e8eaed);
     z-index: 1;
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--emcap-text-muted, #5f6368);
+    padding: var(--emcap-density-header-padding-y) var(--emcap-density-row-padding-x);
+    border-bottom: 1px solid var(--emcap-border);
+  }
+
+  tbody tr {
+    transition: background-color 0.15s ease;
+
+    &:nth-child(even) {
+      background: color-mix(in srgb, var(--emcap-surface) 96%, #e8eaed);
+    }
+
+    &:hover {
+      background: color-mix(in srgb, var(--emcap-primary) 8%, var(--emcap-surface));
+    }
+  }
+
+  .row-selected {
+    background: color-mix(in srgb, var(--emcap-primary) 14%, var(--emcap-surface)) !important;
+  }
+
+  .row-focused {
+    outline: 2px solid var(--emcap-primary);
+    outline-offset: -2px;
+  }
+
+  .data-grid__row:focus {
+    outline: 2px solid var(--emcap-primary);
+    outline-offset: -2px;
   }
 
   th,
   td {
     white-space: nowrap;
+    padding: var(--emcap-density-row-padding-y) var(--emcap-density-row-padding-x);
+    border-bottom: 1px solid var(--emcap-border);
+    font-size: 0.875rem;
+  }
+
+  input {
+    max-width: 8rem;
+    font-size: 0.8125rem;
   }
 }

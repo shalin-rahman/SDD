@@ -2,7 +2,8 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from emcap import __version__
-from emcap.admin.security_service import load_abac_policies
+from emcap.admin.security_service import load_abac_policies, load_field_overrides
+from emcap.admin.ops_service import load_tenant_strategy_mode
 from emcap.api.routes import (
     admin,
     ai,
@@ -33,7 +34,7 @@ from emcap.auth.providers.registry import AuthProviderRegistry
 from emcap.auth.service import seed_default_auth
 from emcap.config.loader import load_platform_config
 from emcap.entity.registry import EntityRegistry
-from emcap.module.loader import load_modules
+from emcap.module.loader import load_entity_validators, load_modules
 from emcap.module.models import ModuleDefinition
 from emcap.observability.logging_middleware import JsonLoggingMiddleware
 from emcap.observability.metrics import MetricsMiddleware
@@ -79,6 +80,7 @@ def create_app() -> FastAPI:
     registry = EntityRegistry()
     modules = load_modules(registry)
     registry.validate()
+    entity_validators = load_entity_validators()
     workflow_definitions = _collect_workflows(modules)
     report_definitions = _collect_reports(modules)
     dashboard_definitions = _collect_dashboards(modules)
@@ -90,6 +92,11 @@ def create_app() -> FastAPI:
         apply_configured_seeds(seed_session, platform_config)
         seed_default_auth(seed_session)
         abac_policies = load_abac_policies(seed_session, platform_config)
+        field_overrides = load_field_overrides(seed_session)
+        tenant_strategy_mode = load_tenant_strategy_mode(
+            seed_session,
+            platform_config.tenant_strategy.mode,
+        )
     finally:
         seed_session.close()
 
@@ -104,14 +111,16 @@ def create_app() -> FastAPI:
     )
     app.state.platform_config = platform_config
     app.state.entity_registry = registry
+    app.state.entity_validators = entity_validators
     app.state.modules = modules
     app.state.session_factory = session_factory
     app.state.auth_registry = auth_registry
-    app.state.tenant_strategy = get_tenant_strategy(platform_config.tenant_strategy.mode)
+    app.state.tenant_strategy = get_tenant_strategy(tenant_strategy_mode)
     app.state.workflow_definitions = workflow_definitions
     app.state.report_definitions = report_definitions
     app.state.dashboard_definitions = dashboard_definitions
     app.state.abac_policies = abac_policies
+    app.state.field_overrides = field_overrides
 
     app.add_middleware(
         CORSMiddleware,

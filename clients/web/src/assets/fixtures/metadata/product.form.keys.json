@@ -1,0 +1,13 @@
+{
+  "field_names": [
+    "sku",
+    "name",
+    "unit_price",
+    "quantity_on_hand",
+    "reorder_level",
+    "primary_warehouse",
+    "description",
+    "stock_category",
+    "active"
+  ]
+}

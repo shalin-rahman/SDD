@@ -1,5 +1,5 @@
 <mat-nav-list>
-  <div matSubheader>Platform</div>
+  <div matSubheader>{{ i18n.t('nav.platform') }}</div>
   @for (link of platformLinks; track link.route) {
     @if (link.visible) {
       <a
@@ -8,7 +8,7 @@
         routerLinkActive="sidenav-nav-active"
         (click)="onClick()"
       >
-        {{ link.label }}
+        {{ linkLabel(link) }}
       </a>
     }
   }
@@ -16,16 +16,32 @@
 
 @for (group of navGroups; track group.moduleCode) {
   <mat-nav-list>
-    <div matSubheader>{{ group.moduleLabel }}</div>
+    <div matSubheader>{{ moduleLabel(group) }}</div>
     @for (item of group.items; track item.code) {
       <a
         mat-list-item
-        [routerLink]="entityRoute(item.entity_code)"
+        [routerLink]="menuRoute(item)"
+        [queryParams]="menuQueryParams(item)"
         routerLinkActive="sidenav-nav-active"
         (click)="onClick()"
       >
-        {{ item.label }}
+        <mat-icon matListItemIcon>{{ item.icon || 'description' }}</mat-icon>
+        <span matListItemTitle>{{ item.label }}</span>
       </a>
     }
   </mat-nav-list>
+}
+
+@if (navLoadError) {
+  <div class="sidenav-nav__status">
+    <p>{{ navErrorMessage() }}</p>
+    <button type="button" class="sidenav-nav__retry" (click)="retryNav.emit()">
+      {{ i18n.t('common.retry') }}
+    </button>
+  </div>
+} @else if (navEmpty) {
+  <div class="sidenav-nav__status">
+    <p><strong>{{ i18n.t('ux.emptyState.title') }}</strong></p>
+    <p>{{ i18n.t('ux.emptyState.body') }}</p>
+  </div>
 }

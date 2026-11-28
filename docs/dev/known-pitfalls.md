@@ -49,6 +49,15 @@ Error → cause → fix → prevention test. **Check this before debugging.**
 
 ## Web client
 
+### Grid spec fixtures — `GridMetadata` contract
+
+| | |
+|--|--|
+| **Error** | Karma compile: `schema_version: 1` not assignable to `string`; column missing `sortable` / `filterable` |
+| **Where** | `*.spec.ts` mocks for `getGridMetadata` or `GridMetadata` constants (e.g. `dynamic-data-grid.component.spec.ts`, `entity-list.component.spec.ts`) |
+| **Fix** | Use `schema_version: '1'` (string); every column needs `sortable: boolean` and `filterable: boolean`; include `grouping`, `realtime`, `offline` on grid fixtures |
+| **Test** | `npm run test:ci` — `dynamic-data-grid.component.spec.ts`, `entity-list.component.spec.ts` |
+
 ### SSE without auth headers
 
 | | |
@@ -67,6 +76,17 @@ Error → cause → fix → prevention test. **Check this before debugging.**
 | **Fix** | Use `;` or dedicated `.ps1` scripts under `scripts/` |
 | **Test** | `scripts/verify-full-stack.ps1` |
 
+### PowerShell `Invoke-WebRequest` health probe hang
+
+| | |
+|--|--|
+| **Symptom** | Agent/terminal blocked for hours on API health check; stack appears down when it is merely unreachable |
+| **Where** | Ad-hoc `Invoke-WebRequest http://localhost:8000/api/v1/health` in PowerShell without a strict timeout |
+| **Cause** | Default .NET HTTP client waits indefinitely when nothing listens on the port |
+| **Fix** | Use **`node scripts/check-api-health.mjs`** (8s timeout) or **`curl.exe --max-time 5 http://localhost:8000/api/v1/health`** — never bare `Invoke-WebRequest` without `-TimeoutSec` |
+| **Verify** | `node scripts/check-api-health.mjs` exits in ≤8s (0 when API up, 1 when down) |
+| **Test** | `clients/mobile/test/a11y_semantics_test.dart` (unrelated regression guard); health script self-documents timeout |
+
 ---
 
 ## Mobile client
@@ -79,6 +99,105 @@ Error → cause → fix → prevention test. **Check this before debugging.**
 | **Where** | `clients/mobile/lib/metadata_contract.dart` |
 | **Fix** | Parse `offline` and `realtime` from JSON; mirror `contract.ts` defaults |
 | **Test** | Entity screen sync delta display; contract parity with API metadata |
+
+### Flutter PATH — install stable SDK outside Downloads
+
+| | |
+|--|--|
+| **Symptom** | `flutter` not recognized; `flutter test` fails before running; cannot capture M2 screenshots |
+| **Where** | M2 mobile sign-off (P15-T13, P20-T03), P26 logo upload verify, Batch 3 partials, any local `flutter test` / PNG capture |
+| **Cause** | `flutter` not on PATH; or SDK zip extracted under **Downloads** / `%TEMP%` (Windows Defender, Controlled folder access, or OneDrive can block or relocate binaries) |
+| **Fix** | Unzip Flutter **stable** to a permanent path **outside Downloads** (e.g. `%USERPROFILE%\flutter\flutter_windows_3.44.2-stable\flutter`), add `...\flutter\bin` to user PATH, open a **new** terminal |
+| **Verify** | `flutter --version`; `cd clients/mobile && flutter pub get && flutter test --coverage` |
+| **M2 sign-off** | Follow `scripts/capture-m2-mobile-screenshots.md` after tests green. Skeleton: `clients/mobile/integration_test/m2_product_detail_test.dart`. **Do not mark Product-ready without PNG evidence.** |
+| **CI** | Mobile lint/test runs in GitHub Actions when PR includes `clients/mobile/**` — local Flutter required for M2 PNG pack, not for landing mobile code. |
+
+### Mobile signoff Playwright — P25 batch stale grid after PO detail
+
+| | |
+|--|--|
+| **Symptom** | `capture-mobile-signoff-screenshots.mjs --only=all` saves 404 error PNGs for SO/INV/JE (`Record not found: …111111111b04`) or `Grid row not found: /SO-DEMO/i` while PO grid still visible |
+| **Where** | `scripts/capture-mobile-signoff-screenshots.mjs` `captureP25()` after PO detail capture |
+| **Cause** | Flutter web retains prior entity list/detail route; generic `openFirstGridRow()` matches `PO-` before entity nav completes |
+| **Fix** | Use entity-specific row patterns (`/SO-DEMO/i`, `/INV-DEMO/i`, `/JE-DEMO/i`); **`captureP25()` opens a fresh browser page + login per entity** (mirrors `integration_test/mobile_signoff_test.dart`); verify PNG is not a red 404 panel before matrix sign-off |
+| **Verify** | `node scripts/capture-mobile-signoff-screenshots.mjs --only=p25` — each saved PNG shows expected demo code in hero (not `Exception: 404`) |
+
+### Mobile signoff Playwright — document preview needs API seed
+
+| | |
+|--|--|
+| **Symptom** | `--only=doc` fails with `Grid row not found: /SKU-DEMO/i` or cannot fill Flutter web upload fields |
+| **Where** | `scripts/capture-mobile-signoff-screenshots.mjs` `captureP24DocumentPreview()` |
+| **Cause** | Demo seed has no `SKU-DEMO-*` rows; Flutter web TextField upload is unreliable in Playwright |
+| **Fix** | `seedProductDocument()` POSTs to `/api/v1/documents/upload` for `SKU-TOOL-8001` (`11111111-…1120`); capture opens that row and taps Preview |
+| **Verify** | `node scripts/capture-mobile-signoff-screenshots.mjs --only=doc` — `phase24-document-preview-mobile.png` ≥40KB with dialog visible |
+
+### Mobile signoff Playwright — grid-empty capture
+
+| | |
+|--|--|
+| **Symptom** | `--only=grid-empty` times out on `waitForBodyText` / `getByText(/No records yet/)` or `getByText(/^Products$/)` |
+| **Where** | `scripts/capture-mobile-signoff-screenshots.mjs` `captureGridPack()` empty branch |
+| **Cause** | (1) `route.fulfill` on initial load lacks CORS → entity list never mounts; (2) Flutter web empty-state copy is canvas-painted — not in `document.body.innerText` or Playwright `getByText` even when visible; (3) `page.waitForFunction(opts)` treats lone object as **function arg**, not timeout (30s default) |
+| **Fix** | Mirror **grid-loading**: load PRODUCT grid (`SKU-` wait), register `context.route` that `route.fetch`es live API with `q=__NO_MATCH_CAPTURE__`, click **Next** to trigger reload; wait for **SKU row count 0** (not empty-state copy); then capture |
+| **Verify** | `node scripts/capture-mobile-signoff-screenshots.mjs --only=grid-empty` — `phase15-mobile-product-grid-empty.png` ≥40KB with inbox icon + “No records yet…” + New CTA |
+
+### Mobile signoff Playwright — branding settings expand
+
+| | |
+|--|--|
+| **Symptom** | `--only=branding` exit 1 — `expandSettingsSection(/Branding/i)` cannot match tile though “Branding Primary color…” visible in page text |
+| **Where** | `scripts/capture-mobile-signoff-screenshots.mjs` `captureBranding()` |
+| **Cause** | Flutter `ExpansionTile` splits title and subtitle; combined `getByText('Branding').filter(hasText: …)` never matches; Organization section may be open and obscure Branding |
+| **Fix** | `expandBrandingSettings(page)` — collapse Organization if open; tap subtitle (`Primary color, logo, and tenant theme hints`) or wait for `Domain` / i18n keys (`settings.branding.secondaryColor`, `settings.branding.faviconUrl`) |
+| **Verify** | `node scripts/capture-mobile-signoff-screenshots.mjs --only=branding` — `phase19-settings-branding-mobile.png` ≥20KB |
+
+### Mobile `context.emcapTokens` without Theme extension
+
+| | |
+|--|--|
+| **Error** | Falls back to `EmcapThemeTokens.light` in widget tests or screens without `EmcapTheme.buildThemeData` |
+| **Where** | `clients/mobile/lib/theme/app_tokens.dart` — `EmcapThemeTokensContext` |
+| **Fix** | Wrap test/widget in `MaterialApp(theme: EmcapTheme.buildThemeData(...))` or use `ThemeData(extensions: [EmcapThemeTokens.dark])` |
+| **Test** | `theme_tokens_test.dart` — extension registered on built theme |
+
+### Lookup field — entity vs record validation
+
+| | |
+|--|--|
+| **Startup** | `registry.validate()` rejects unknown `lookup_entity` codes (module config typo) — see `test_registry_rejects_unknown_lookup_entity` |
+| **Save time** | `EntityRepository` rejects missing or soft-deleted target **record IDs** when `registry` is passed — see `test_create_record_rejects_unknown_lookup_reference` |
+| **Where** | `platform/api/src/emcap/persistence/repository.py`, `api/routes/entities.py` |
+
+### Mobile SSE stream — cancel on screen dispose
+
+| | |
+|--|--|
+| **Symptom** | Entity list keeps receiving SSE events after navigating away; memory leak or stale refresh |
+| **Where** | `clients/mobile/lib/app/entity_list_screen.dart` — realtime grid subscription |
+| **Cause** | `subscribeRecordsStream` not cancelled when widget disposes |
+| **Fix** | Call `widget.client.cancelRecordsStream()` in `dispose()`; client tracks active subscription in `emcap_client.dart` |
+| **Test** | `clients/mobile/test/emcap_client_http_test.dart` — cancel contract |
+
+### Mobile HTTP client — request timeout
+
+| | |
+|--|--|
+| **Symptom** | Workflow/entity requests hang indefinitely on slow or dead network |
+| **Where** | `clients/mobile/lib/api/emcap_client.dart` — `_send` |
+| **Cause** | No timeout on `http.Client.send` / response body read |
+| **Fix** | `EmcapClient.requestTimeout` (default **30s**); throws `EmcapClientTimeoutException`; map to i18n `platform.client.timeout` in UI (e.g. workflow inbox) |
+| **Test** | `clients/mobile/test/emcap_client_http_test.dart` |
+
+### Lookup picker — server pagination cap
+
+| | |
+|--|--|
+| **Symptom** | Lookup dialog missing records when target entity has more than page size |
+| **Where** | `clients/mobile/lib/widgets/lookup_field.dart` — `LookupPickerDialog._loadRecords` |
+| **Cause** | Picker fetches one page; default API page size may truncate large entity sets |
+| **Fix** | Pass explicit `limit: 500` (or search `q` to narrow) on `listRecords`; prefer search for large catalogs |
+| **Test** | `clients/mobile/test/lookup_field_test.dart` |
 
 ---
 
@@ -134,6 +253,32 @@ Error → cause → fix → prevention test. **Check this before debugging.**
 | **Symptom** | 405 on workflow transition |
 | **Fix** | Match `workflows.py` route exactly (POST body shape) |
 | **Test** | `test_inventory_e2e.py` workflow lifecycle |
+
+### Field security — metadata leaks restricted fields
+
+| | |
+|--|--|
+| **Symptom** | Viewer sees restricted field labels/inputs; only record values were stripped |
+| **Where** | `api/routes/metadata.py` — must filter via `metadata/security.py` + `can_read_field()` |
+| **Fix** | Filter form/grid metadata by `read_roles` + admin field overrides; strip restricted keys from grid `i18n` maps; web uses `securedVisibleFieldNames` |
+| **Test** | `test_admin_field_access_override.py::test_metadata_form_hides_restricted_fields_for_viewer` (columns + `i18n.en`) |
+
+### Ops tenant isolation — `schema_per_tenant` on SQLite
+
+| | |
+|---|---|
+| **Symptom** | After `PUT /admin/ops/tenant-isolation` with `schema_per_tenant`, SQLite tests fail with `near "SCHEMA": syntax error` |
+| **Cause** | `SchemaPerTenantStrategy.bind_session` runs PostgreSQL DDL |
+| **Fix** | Use `database_per_tenant` or `shared_database` in local/CI tests; production Postgres for schema mode |
+| **Test** | `test_admin_ops_isolation.py` (reverts to `shared_database` after assert) |
+
+### SQLite databases committed to git
+
+| | |
+|--|--|
+| **Symptom** | `emcap-local.db` / `emcap.db` show in `git status` |
+| **Fix** | `*.db` in `.gitignore`; `git rm --cached` tracked DB files before push |
+| **Test** | `git check-ignore -v emcap-local.db` |
 
 ### Document upload missing entity context
 
@@ -211,6 +356,55 @@ Error → cause → fix → prevention test. **Check this before debugging.**
 | **Fix** | Use package name from `pubspec.yaml` (`emcap_mobile`) |
 | **Test** | `flutter test` |
 
+### Flutter widget test — `pumpAndSettle` on entity screens
+
+| | |
+|--|--|
+| **Symptom** | Single test or full suite appears hung for minutes; agent/CI times out at 50–70+ min |
+| **Where** | Any screen test with `CircularProgressIndicator` / loading semantics (`entity_list_screen_coverage_test.dart`, `settings_screen_coverage_test.dart`, etc.) |
+| **Cause** | `pumpAndSettle()` waits up to **10 min per call** while progress indicators animate forever |
+| **Fix** | Use `test/support/screen_test_harness.dart`: `settleEntityScreen`, `pumpUntilFound`, `pumpUntilAbsent` — never bare `pumpAndSettle` on entity/settings/workflow screens |
+| **Test** | `flutter test test/entity_list_screen_coverage_test.dart` completes in ~30s |
+
+### Flutter widget test — mock clients must stub `getPlatformConfig`
+
+| | |
+|--|--|
+| **Symptom** | After list → record navigation, finder never sees `entity.newRecord` / Save; record screen stuck loading or error |
+| **Where** | `EntityRecordScreen._loadForm()` → `widget.client.getPlatformConfig()` |
+| **Cause** | Test `EmcapClient` subclasses override metadata/list but not `getPlatformConfig()` — base class hits HTTP (400 in widget tests) |
+| **Fix** | Add `@override Future<Map<String, dynamic>> getPlatformConfig() async => {'modules': {}};` to every mock client that opens `EntityRecordScreen` |
+| **Test** | `entity_list_screen_coverage_test.dart` — `EntityListScreen empty grid shows create action` |
+
+### Flutter widget test — `settleEntityScreen` after Navigator.push
+
+| | |
+|--|--|
+| **Symptom** | Harness returns early after route push; assertions fail on create headline |
+| **Cause** | List route stays in tree under pushed record route — both expose `a11y.landmark.main`; harness matches list first |
+| **Fix** | After navigation, `pumpUntilFound` on record-specific text (`entity.newRecord`, `entity.save`) or `find.byType(EntityRecordScreen)` — not `settleEntityScreen` alone |
+| **Test** | Same create-action test in `entity_list_screen_coverage_test.dart` |
+
+### Flutter widget test — MasterDetailLayout hides list pane on narrow width
+
+| | |
+|--|--|
+| **Symptom** | After tapping a list item, finder cannot see list actions (e.g. settings **New template**) |
+| **Where** | `settings_screen_coverage_test.dart`, any screen using `MasterDetailLayout` at test width &lt;900px |
+| **Cause** | `detailOpen: true` replaces list pane with detail-only column on narrow layouts |
+| **Fix** | Tap `common.back` before list-pane actions, or assert/create before opening detail |
+| **Test** | `settings_screen_coverage_test.dart` — `SettingsScreen templates select create and save` |
+
+### Flutter shell bootstrap — `listTenants` map vs list
+
+| | |
+|--|--|
+| **Symptom** | Drawer shows platform links only (Workflow, Settings, …) — no entity menus (Products, Purchase Orders, …) on Flutter web/device |
+| **Where** | `shell.dart` `_bootstrap` |
+| **Cause** | API `GET /tenants` returns `tenants` as a **map** keyed by tenant id; casting to `List?` in `setState` throws → outer catch drops entity nav |
+| **Fix** | Use `parseTenantEntries()` in `shell_nav_util.dart` (handles map and list shapes) |
+| **Test** | `shell_nav_util_extended_test.dart` — `parseTenantEntries supports API map and test list shapes` |
+
 ## Phase 10 — Angular CLI web client
 
 ### npm ENOENT when running `npx ng new` (Windows)
@@ -253,6 +447,15 @@ Error → cause → fix → prevention test. **Check this before debugging.**
 | **Fix** | Use `npm run test:ci` (`--watch=false --browsers=ChromeHeadless`); CI needs `browser-actions/setup-chrome` |
 | **Test** | `npm run test:ci` |
 
+
+### npm ERESOLVE � mismatched `@angular/*` patch peers (`npm ci` in CI)
+
+| | |
+|--|--|
+| **Symptom** | `npm ci` fails: `peer @angular/core@"19.2.0" from @angular/animations@19.2.0` while lockfile has `@angular/core@19.2.25` |
+| **Cause** | `^19.2.0` resolves framework packages to latest 19.2.x; older lock entries (animations/cdk/material at 19.2.0) keep strict exact peers; Material/CDK publish fewer 19.2.x patches than `@angular/core` |
+| **Fix** | Pin framework `@angular/*` to the same patch (e.g. `19.2.25`) without carets; pin `@angular/cdk` and `@angular/material` to the latest available 19.2.x (e.g. `19.2.19`); run `npm install` in `clients/web` and commit `package-lock.json`. Do **not** rely on `--legacy-peer-deps` (CI uses plain `npm ci`). |
+| **Test** | `cd clients/web && npm ci` (Linux CI) or `npm install --dry-run` |
 ### CI still runs ESLint on web
 
 | | |
@@ -459,13 +662,32 @@ Error → cause → fix → prevention test. **Check this before debugging.**
 | **Fix** | Filter menus client-side AND optionally server-side in `list_menus` |
 | **Test** | Toggle in settings → nav updates without YAML edit |
 
-### Master–detail still stacked on desktop
+### ABAC `evaluate_abac` prefers user attrs over resource context
 
 | | |
 |--|--|
-| **Symptom** | List above form; not single-page ERP layout |
-| **Fix** | `mat-sidenav-container` or CSS grid split ≥1024px |
-| **Test** | `entity.component.spec.ts`; visual at 1280px |
+| **Symptom** | `test_admin_abac_check_auth_deny_path` allow branch fails; literal policy values never match payload `tenant_id` |
+| **Where** | `platform/api/src/emcap/auth/abac.py` — `_actual_attribute_value` |
+| **Cause** | `actual = user_attrs.get(attr) or resource_attrs.get(attr)` always read user tenant first |
+| **Fix** | Resolve `actual` from `resource_attrs` when policy value is literal or references `$user.` / `$resource.` |
+| **Test** | `test_admin_abac_check_auth_deny_path` + `test_abac_check` |
+
+### Tracked SQLite databases in git index
+
+| | |
+|--|--|
+| **Symptom** | `git status` shows `emcap-local.db` or `platform/api/emcap*.db` after local stack runs |
+| **Cause** | DB files were committed before `.gitignore` `*.db` / `emcap*.db` rule |
+| **Fix** | `git rm --cached emcap-local.db platform/api/emcap-local.db platform/api/emcap.db` (keeps local files); verify with `git check-ignore emcap-local.db` |
+| **Prevention** | `.gitignore` lines `*.db` and `emcap*.db`; never `git add` local SQLite |
+
+### Stale `entity.component` or master–detail entity UX docs
+
+| | |
+|--|--|
+| **Symptom** | Docs/skills reference `entity.component.*` or stacked list+form on one entity route |
+| **Fix** | Web: separate `entity-list` + `entity-record` routes; mobile: push `entity_record_screen.dart`; master–detail only for **admin** panes |
+| **Test** | Grep `entity.component` → 0 outside `docs/dev/session-memos/` |
 
 ### New admin client method without contract test
 
@@ -506,3 +728,385 @@ Error → cause → fix → prevention test. **Check this before debugging.**
 | **Symptom** | Task Done; backlog Pending; index stale; recipes reference old paths |
 | **Fix** | Same change: `docs/dev/recipes/sync-docs-after-change.md` · rule `.cursor/rules/emcap-doc-sync.mdc` |
 | **Test** | PR checklist section 6 in `plan/12-phase12-dod-checklist.md` |
+
+### Angular optional chain on Record index (NG8107)
+
+| | |
+|--|--|
+| **Warning** | `NG8107: The left side of this optional chain operation does not include 'null' or 'undefined' in its type` |
+| **Where** | `admin-security.component.html` — `abacFieldErrors[idx]?.permission` |
+| **Cause** | Angular strict templates type `Record<number, T>` index access as always `T`, not `T \| undefined`; `?.` on the index is redundant |
+| **Fix** | Use `abacFieldErrors[idx].permission` in template (falsy when key missing); keep `?.` in TS component code where index may be absent |
+| **Test** | `cd clients/web && npm run build` — no NG8107 on admin-security template |
+
+### Angular self-closing component with projected content (NG5002)
+
+| | |
+|--|--|
+| **Error** | `NG5002: Unexpected closing tag "app-page-header"` or self-closing tag rejects child nodes |
+| **Where** | `entity-record.component.html` — `<app-record-detail-header ... />` with toolbar/actions inside |
+| **Cause** | Angular treats `/>` as void element; projected content between open/self-close is invalid |
+| **Fix** | Use explicit open/close tags: `<app-record-detail-header>...</app-record-detail-header>`; ensure every custom element is properly closed |
+| **Test** | `cd clients/web && npm run build` before marking Phase 12 UI Done |
+
+### Admin API response field missing on TypeScript interface
+
+| | |
+|--|--|
+| **Error** | TS2339: Property `override_paths` does not exist on type `AdminSettingsResponse` |
+| **Where** | `settings.component.ts` reading `settingsPayload.override_paths` |
+| **Cause** | Backend added `override_paths` to GET/PUT `/admin/settings` without updating `emcap-client.ts` |
+| **Fix** | Add new fields to `AdminSettingsResponse` (and integrations response) in **same PR** as API or consumer |
+| **Test** | `npm run build` + `settings.component.spec.ts` mock includes new fields |
+
+### Branding preview contrast test uses failing color
+
+| | |
+|--|--|
+| **Symptom** | `BrandingPreviewPanelComponent` spec fails: `contrastAdequate()` false for `#ff0000` |
+| **Cause** | Pure red on white toolbar text is below WCAG AA 4.5:1 (~3.99:1) |
+| **Fix** | Use `#005cbb` or another dark primary in preview specs; test low-contrast separately with `#ffffcc` |
+| **Test** | `branding.util.spec.ts` + `branding-preview-panel.component.spec.ts` |
+
+### Claiming Phase 12 Done without `npm run build`
+
+| | |
+|--|--|
+| **Symptom** | Karma/pytest green but CI `client-lint-web` fails on template or strict TS errors |
+| **Fix** | Run `cd clients/web && npm run build && npm run test:ci` locally before matrix/backlog Done |
+| **Test** | `.github/workflows/ci.yml` `client-lint-web` job |
+
+---
+
+## Phase 16 — Standard product / entity platform (prevent reintroduction)
+
+### Stale local API after platform entity changes
+
+| | |
+|--|--|
+| **Symptom** | New routes 404 (`/restore`, soft delete); OpenAPI missing `If-Match`; web save always fails or ignores version |
+| **Cause** | Uvicorn still running an old build before `record_version` / `deleted_at` repository changes |
+| **Fix** | `scripts\stop-emcap.bat` then `scripts\run-emcap.bat --stack-only --local` (or kill port 8000 and rerun `run-api-with-logs.ps1`) |
+| **Test** | `curl.exe http://localhost:8000/openapi.json` lists entity restore route; `test_system_fields.py` green |
+
+### Version conflict 409 on Save
+
+| | |
+|--|--|
+| **Symptom** | Save shows error after editing a record left open; API returns **409** with version conflict detail |
+| **Cause** | Stale `record_version` in form — another session/tab incremented version, or grid reload did not refresh detail |
+| **Where** | `platform/api/src/emcap/persistence/repository.py` (PUT); web `entity-record.component.ts` sends `If-Match` from `formValues['record_version']` |
+| **Fix** | Re-select row or reload list to fetch current `record_version`; submit again with fresh version; do not strip `record_version` from loaded record |
+| **Test** | `test_system_fields.py::test_version_conflict_returns_409` |
+
+### Soft delete hides record from grid
+
+| | |
+|--|--|
+| **Symptom** | Row disappears after delete; search cannot find SKU; user thinks data was lost |
+| **Cause** | `deleted_at` set; list query filters `deleted_at IS NULL` by default (`repository.py`) |
+| **Fix** | Expected behavior — use `POST .../records/{id}/restore` or restore UI when wired (P14-T14); audit tab still shows history |
+| **Test** | `test_system_fields.py` soft delete + restore; `test_inventory_e2e.py` delete assertions on `deleted_at`; DELETE returns **200** + body with `deleted_at`, not **204** |
+
+### Entity DELETE returns 200 (soft delete body), not 204
+
+| | |
+|--|--|
+| **Symptom** | Contract tests assert `delete.status_code == 204` after system-column / soft-delete work |
+| **Cause** | `entities.delete_record` returns the soft-deleted record dict (200) for audit/UI parity |
+| **Fix** | Assert `200` and `deleted_at is not None`; use restore endpoint to undo |
+| **Test** | `test_health.py::test_customer_crud_and_audit`; `test_crm_e2e.py::test_lead_crud` |
+
+### Web soft-delete restore PNG capture — GET 404 on deleted record
+
+| | |
+|--|--|
+| **Symptom** | `capture-web-phase30.mjs --only=w1-restore` times out waiting for Restore button; entity record shows load error |
+| **Cause** | `GET /entities/{code}/records/{id}` returns **404** when `deleted_at` is set (`repository._get_row` with `allow_deleted=False`); web record page cannot load deleted rows by URL alone (mobile keeps delete response in memory) |
+| **Fix** | Capture script: auth `page.request.delete`, then **Playwright route fulfill** on GET with DELETE response body; seed SKU-PKG-7001 `11111111-1111-4111-8111-111111111118`; restore after capture |
+| **Test** | `node scripts/capture-web-phase30.mjs --only=w1-restore` → `phase14-web-soft-delete-restore.png`; karma `entity-record` restore header spec |
+
+### Product grid still shows 2 rows after seed expansion
+
+| | |
+|--|--|
+| **Symptom** | Demo shows only `SKU-DEMO-001` / `002` despite `products.json` has 20 rows |
+| **Cause** | SQLite `emcap-local.db` or Postgres DB seeded before JSON update; seed IDs are upserted but old session never re-applied |
+| **Fix** | `python scripts\apply-seed.py` (Postgres) or delete `emcap-local.db` and restart API; verify `data/seed/demo/products.json` |
+| **Test** | Manual: Inventory → Products shows 20 rows; runbook `docs/dev/product-demo-runbook.md` |
+
+### Entity routes eager-loaded inflate initial bundle
+
+| | |
+|--|--|
+| **Symptom** | `ng build` warns initial chunk >900 kB despite admin lazy routes |
+| **Cause** | `EntityListComponent` / `EntityRecordComponent` imported eagerly in `app.routes.ts` — pulls grid, form, tabs, document preview into main chunk |
+| **Fix** | Use `loadComponent` for `entity/:code`, `entity/:code/:recordId`, `entity/:code/new`, plus `notifications` and `account`; verify with `app.routes.spec.ts` |
+| **Test** | `npm run build` — initial total ≤900 kB; Karma `app.routes.spec.ts` |
+
+### STOCK_MOVEMENT create requires movement_number + reference_type
+
+| | |
+|--|--|
+| **Symptom** | Product smoke test gets 400 on `POST .../STOCK_MOVEMENT/records` |
+| **Cause** | Movement entity requires `movement_number`, `reference_type`, `active` in addition to type/date/warehouse |
+| **Fix** | Mirror payload from `test_stock_movement_entities.py::_create_draft_movement_with_line` |
+| **Test** | `test_inventory_product_smoke.py`
+
+### axe-core `label` rule on Material mat-checkbox (Karma)
+
+| | |
+|--|--|
+| **Symptom** | `settings.a11y.spec.ts` fails: `label` — hidden explicit `<label>` on `mat-mdc-checkbox` |
+| **Cause** | Angular Material associates checkbox via `aria-labelledby`; axe `label` rule false-positives in component isolation |
+| **Fix** | Disable `label` in `a11y.util.ts` `COMPONENT_SCOPE_DISABLED_RULES`; full-page Playwright axe can re-enable when stack is up |
+| **Test** | `entity-list.a11y.spec.ts`, `settings.a11y.spec.ts`; `npm run test:a11y` |
+
+---
+
+| | |
+|--|--|
+| **Symptom** | Inconsistent spacing/colors between entity and admin after Phase 16 polish |
+| **Cause** | Raw hex/pixel values in `shared/` instead of `--emcap-*` tokens (ADR-006) |
+| **Fix** | Use `styles/_tokens.scss` and catalog `docs/product/design-system.md`; reject ad hoc values in review |
+| **Test** | Visual screenshot pair at 1280px; dark mode audit table in `design-system.md` (P16-T08 Done) |
+
+### Dark mode badge hex in component SCSS
+
+| | |
+|--|--|
+| **Symptom** | SLA/virus badges fail contrast on `html[data-theme=dark]` |
+| **Cause** | Hardcoded `#e6f4ea` / `#137333` light-only pairs in `record-tabs`, `workflow` SCSS |
+| **Fix** | Use `--emcap-badge-*` tokens from `_tokens.scss` (dark overrides included) |
+| **Test** | Toggle dark theme on workflow inbox + record Documents tab |
+
+### Playwright Chromium not installed (screenshot scripts)
+
+| | |
+|--|--|
+| **Symptom** | `capture-screenshot-sprint.mjs` fails: `Executable doesn't exist` / banner suggests `npx playwright install` |
+| **Cause** | Fresh clone or CI agent without Playwright browser binaries |
+| **Where** | `scripts/capture-screenshot-sprint.mjs`, `scripts/capture-m1-screenshots.mjs` |
+| **Fix** | `npx --yes playwright@1.49.1 install chromium` then re-run script; stack must be up (`scripts\start-emcap-local.bat`) |
+| **Test** | `node scripts/capture-screenshot-sprint.mjs --only=admin-settings` |
+
+### Playwright entity screenshots after list/record route split
+
+| | |
+|--|--|
+| **Symptom** | `capture-screenshot-sprint.mjs` or M1 script times out on Workflow tab or detail header — still on `/app/entity/PRODUCT` list URL |
+| **Cause** | Slice 15C split routes: grid is list-only; record actions/tabs live on `/app/entity/:code/:id` or `/new` |
+| **Where** | `scripts/capture-screenshot-sprint.mjs`, `scripts/capture-m1-screenshots.mjs` |
+| **Fix** | Click grid row → wait for record URL; use `.record-tabs__group [role="tab"]` last tab for Workflow; list PNGs from list route only |
+| **Test** | `node scripts/capture-m1-screenshots.mjs`; `node scripts/capture-screenshot-sprint.mjs --only=product-workflow` |
+
+---
+
+## NFR-003 — Web Karma branch coverage (prevent spec regressions)
+
+Recipe: `docs/dev/recipes/add-coverage-gate.md`. Gate: `karma.conf.js` **80% branches** (Sprint 14, 2026-06-16 — **954/1184**, **406** specs).
+
+### Settings payment — `onPaymentChange` before credentials
+
+| | |
+|--|--|
+| **Symptom** | Payment apply/save tests fail or `payments.stripe` is boolean `true` instead of credential object |
+| **Cause** | `onPaymentChange({ key: 'stripe', checked: true })` runs before `applyPaymentCredentials()` and overwrites nested provider object |
+| **Fix** | Call `selectPaymentProvider('stripe')` (or target provider) instead of toggling via `onPaymentChange` first |
+| **Test** | `settings.component.spec.ts` payment credential tests |
+
+### Entity-record — async `restoreRecord` race
+
+| | |
+|--|--|
+| **Symptom** | Validation tests mutate `formValues` before form is hydrated; flaky pass/fail |
+| **Cause** | `restoreRecord()` is async; spec continues before record load completes |
+| **Fix** | `await fixture.whenStable()` (and resolve mocks) before mutating `formValues` or asserting validators |
+| **Test** | `entity-record.component.spec.ts` restore + validation specs |
+
+### Entity-record — router NG04002 after create/delete
+
+| | |
+|--|--|
+| **Error** | `NG04002: Cannot match any routes` when navigating after create or delete |
+| **Cause** | `RouterTestingModule` only defines list route `app/entity/:code`, not record route |
+| **Fix** | Provide **both** `app/entity/:code` and `app/entity/:code/:recordId` (and `/new` if tested) |
+| **Test** | `entity-record.component.spec.ts` create/delete navigation specs |
+
+### Reports `scheduleLabel` — i18n string mismatch
+
+| | |
+|--|--|
+| **Symptom** | Expect `'No schedule'` but received `'Manual only'` |
+| **Cause** | Key `platform.reports.noSchedule` resolves to **Manual only** in `en` bundle |
+| **Fix** | Assert translated label (`Manual only`) or spy `I18nService.t` with the key |
+| **Test** | `reports.component.spec.ts` |
+
+### `exportUtil.downloadCsv` — ES module not spyable
+
+| | |
+|--|--|
+| **Symptom** | `spyOn(exportUtil, 'downloadCsv')` throws or never called |
+| **Cause** | ES module exports are not reliably spyable in Karma/Jasmine |
+| **Fix** | Spy on component `exportAllRecords` and assert `listRecords` calls; or assert component flags/side effects — do not `spyOn(exportUtil, …)` |
+| **Test** | `entity-list.component.spec.ts` — excel/pdf export when metadata allows |
+
+### Workflow `slaLabel` — missing `due_at`
+
+| | |
+|--|--|
+| **Symptom** | `slaLabel` assertion is empty string |
+| **Cause** | Instance without `due_at` → SLA level `'none'` → label returns empty |
+| **Fix** | Use workflow instance fixture with `due_at` set when testing SLA label text |
+| **Test** | `workflow.component.spec.ts` |
+
+### DynamicFormRenderer `equals` with boolean
+
+| | |
+|--|--|
+| **Symptom** | Condition visibility test fails when `value: true` in rule |
+| **Cause** | `equals` compares types strictly; `{ flag: 'yes' }` does not match boolean `true` |
+| **Fix** | Pass `{ flag: true }` in test `formValues` when rule uses `value: true` |
+| **Test** | `dynamic-form.renderer.spec.ts` condition specs |
+
+### Entity-list pagination — page count
+
+| | |
+|--|--|
+| **Symptom** | Expected 2 pages, component reports 3 |
+| **Cause** | `DEFAULT_PAGE_SIZE` is **10**; 25 records → **3** pages (not 2) |
+| **Fix** | Use `Math.ceil(25 / 10)` or assert `totalPages === 3` |
+| **Test** | `entity-list.component.spec.ts` pagination |
+
+### Entity-list export-all — async paginated fetch (P29)
+
+| | |
+|--|--|
+| **Symptom** | Excel/PDF export spec fails after server pagination; `downloadCsv` spy never fires |
+| **Where** | `clients/web/src/app/pages/entity/entity-list.component.ts` — `exportAllRecords()` |
+| **Cause** | P29 export paths call private `exportAllRecords()` (async `listRecords` fetch), not page-local rows; `exportUtil.downloadCsv` is not spyable in Karma |
+| **Fix** | Spy `exportAllRecords` on the component and assert it was called; or assert `listRecords` pagination params — do not `spyOn(exportUtil, …)` |
+| **Test** | `entity-list.component.spec.ts` — `exports excel and pdf when metadata allows` |
+
+### Admin-roles — reject then `selectRole` without reload
+
+| | |
+|--|--|
+| **Symptom** | `selectRole` runs against stale/empty list after `listAdminRoles` reject |
+| **Cause** | Component still in prior load state; mobile layout needs explicit reload |
+| **Fix** | After reject mock, call `reload()` before `selectRole`; use `BehaviorSubject` for `isMobile$` |
+| **Test** | `admin-roles.component.spec.ts` error + mobile layout |
+
+### Contract label fallbacks — empty string is not nullish
+
+| | |
+|--|--|
+| **Symptom** | `resolveFieldLabel` / `resolveColumnLabel` return `''` instead of falling back to `name` |
+| **Cause** | Fallback uses `??`; empty string `''` is **not** nullish |
+| **Fix** | Use `undefined` (omit `label` / `label_key`) in fixtures when testing name fallback |
+| **Test** | `metadata/contract.spec.ts` |
+
+### `canPostMovement` — incomplete component state
+
+| | |
+|--|--|
+| **Symptom** | `canPostMovement()` false when all mocks look correct |
+| **Cause** | Requires `entityCode='STOCK_MOVEMENT'`, `formValues.status='draft'`, `selectedRecordId`, `creatingNew=false` |
+| **Fix** | Set all four on component before asserting post eligibility |
+| **Test** | `entity-record.component.spec.ts` post movement |
+
+### Settings integration status label — wrong enum
+
+| | |
+|--|--|
+| **Symptom** | `integrationStatusLabel` does not match expected copy |
+| **Cause** | Status value `'missing'` is wrong; API/settings use `'not_configured'` |
+| **Fix** | Use `'not_configured'` in integration status fixtures |
+| **Test** | `settings.component.spec.ts` integrations tab |
+
+### Settings report schedule spec — client cron blocks API path
+
+| | |
+|--|--|
+| **Symptom** | `saveReportSchedule` test expects API error `'cron invalid'` but gets i18n `settings.reports.invalidCron` |
+| **Cause** | `saveReportSchedule` validates cron client-side first (`isValidCronExpression` = exactly 5 whitespace-separated fields); invalid cron never reaches API |
+| **Fix** | Use a **valid** 5-field cron (e.g. `0 7 * * *`) in the schedule row when testing API rejection; reserve invalid cron (`bad-cron`) for client-side validation spec |
+| **Test** | `settings.component.spec.ts` — `handles reload errors and report schedule save failure` |
+
+### `resolvePageTitle` — default title needs translate mock
+
+| | |
+|--|--|
+| **Symptom** | Spec expects `'EMCAP'` but gets `'shell.pageTitle.default'` |
+| **Cause** | `resolvePageTitle` returns `t('shell.pageTitle.default')`; without `translate` arg, fallback is identity `(key) => key` |
+| **Fix** | Pass `translate: (key) => key === 'shell.pageTitle.default' ? 'EMCAP' : key` in tests for default/fallback paths |
+| **Test** | `page-title.util.spec.ts` — `falls back to entity code or translated default title` |
+
+### Admin load errors — use EmptyState + retry (Product-ready DoD)
+
+| | |
+|--|--|
+| **Symptom** | Admin pages show plain `<p class="error">` with no retry; toolbar still visible on failed load |
+| **Cause** | Pre–P18-T21 pattern; inconsistent with workflow/reports/settings |
+| **Fix** | `@if (loadError)` → `app-empty-state` + `common.retry`; hide list pane until reload succeeds; users: separate `saveError` from `loadError` |
+| **Test** | `admin-users.component.spec.ts`, `admin-roles.component.spec.ts`, `admin-security.component.spec.ts` |
+
+### Web vs mobile i18n bundle drift
+
+| | |
+|--|--|
+| **Symptom** | Mobile shows raw keys or English fallbacks for new web strings |
+| **Cause** | Web `en.json` ~596 lines vs mobile ~367 (~229 keys behind after M6 shell/settings/auth work) |
+| **Fix** | When adding web i18n keys for P18-T12, sync matching keys to `clients/mobile/assets/i18n/{en-US,bn-BD,fr-FR}.json` in same change; run `node scripts/audit-i18n.mjs` |
+| **Test** | `i18n_keys_parity_test.dart`; `node scripts/audit-i18n.mjs` (CI `client-lint-web` job) |
+
+### P27 BCP 47 locale tag migration
+
+| | |
+|--|--|
+| **Symptom** | Locale picker shows English after upgrade; `document.documentElement.lang` is `en` not `en-US`; mobile loads wrong bundle |
+| **Cause** | `localStorage emcap-locale` still stores legacy short tags (`en`, `bn`, `fr`); code imports `en-US.json` but reads stored `en` without alias |
+| **Fix** | `I18nService.init()` / `EmcapLocale.init()` normalize via alias map (`en`→`en-US`, etc.) and **write back** canonical tag; keep legacy JSON files one release; use `numberingSystem: 'beng'` / `bn_BD` locale for Bengali digits in format utils |
+| **Test** | `i18n.service.spec.ts` legacy migration; `i18n_bundle_test.dart` alias resolution; `node scripts/audit-i18n.mjs` (bn-BD parity + web→mobile keys); `i18n_keys_parity_test.dart` |
+
+### Playwright screenshot capture on Windows
+
+| | |
+|--|--|
+| **Symptom** | `capture-screenshot-sprint.mjs` fails — Chromium not found; or sandbox error on `npx playwright install` |
+| **Cause** | Playwright browsers not installed; some Cursor sandboxes block install/start scripts |
+| **Fix** | Run `npx --yes playwright@1.49.1 install chromium` outside sandbox; stack up via `scripts/start-emcap-local.bat` (API `:8000`, web `:4200`); then `node scripts/capture-screenshot-sprint.mjs --only=admin-settings` |
+| **Test** | 8+ PNGs in `docs/product/screenshots/phase19-*.png`; `--only=shell-nav`, `--only=report-schedules` |
+
+### Rule evaluate spec async config load
+
+| | |
+|--|--|
+| **Symptom** | `RuleEvaluateComponent retries config load on failure` expects `Retry` but DOM shows `Loading…` |
+| **Cause** | `ngOnInit` → `loadConfig()` async; first `whenStable()` may resolve before promise settles |
+| **Fix** | Await `fixture.componentInstance.loadConfig()` then re-`detectChanges()`; assert `app-empty-state` not button text |
+| **Test** | `rule-evaluate.component.spec.ts` |
+
+### Entity delete confirm i18n
+
+| | |
+|--|--|
+| **Symptom** | Hardcoded `` `Delete record ${id}?` `` in `entity-record.component.ts` |
+| **Fix** | Use `entity.deleteConfirm` with `{id}` placeholder + `.replace('{id}', id)` |
+| **Test** | Karma entity-record specs; FR/BN keys in `assets/i18n/` |
+
+### P25 backend domain validators (modules only)
+
+| | |
+|--|--|
+| **Symptom** | PO receive does not spawn STOCK_MOVEMENT; payment post does not update balances; JE post skips account rollup |
+| **Cause** | Validator in `platform/` instead of `modules/`; missing `ENTITY_VALIDATORS` export; update validator called without `context` (`repo`, `registry`, `record_id`) |
+| **Fix** | Put rules in `modules/{procurement,sales,accounting}/*.py`; export via `module.py` `ENTITY_VALIDATORS`; side effects only on partial update transitions (draft→received/posted); finance amounts use `read_roles=["accounting.view"]` |
+| **Test** | `test_purchase_order_entities.py`, `test_vendor_payment_entities.py`, `test_customer_payment_entities.py`, `test_journal_double_entry.py`, `test_finance_field_security.py` |
+
+| | |
+|--|--|
+| **Symptom** | `powershell -Command "… $_.Exception.Message …"` → parser error on `$_.` |
+| **Cause** | Outer shell strips `$` from `$_` when nested |
+| **Fix** | Use single-level PowerShell or escape `$`; prefer simple `Invoke-WebRequest` without nested catch string concat |
+| **Test** | Manual stack health check |

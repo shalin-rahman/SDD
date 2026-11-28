@@ -1,6 +1,28 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
+
+/// Raised when an HTTP request exceeds [EmcapClient.requestTimeout].
+class EmcapClientTimeoutException implements Exception {
+  EmcapClientTimeoutException(this.method, this.path, this.duration);
+
+  final String method;
+  final String path;
+  final Duration duration;
+
+  @override
+  String toString() => 'Request timed out after ${duration.inSeconds}s: $method $path';
+}
+
+class EntityRecordsPage {
+  const EntityRecordsPage({required this.records, this.total, this.limit, this.offset});
+
+  final List<Map<String, dynamic>> records;
+  final int? total;
+  final int? limit;
+  final int? offset;
+}
 
 class MaskedSecretView {
   const MaskedSecretView({required this.masked, required this.configured});
@@ -17,11 +39,26 @@ class MaskedSecretView {
 }
 
 class EmcapClient {
-  EmcapClient(this.baseUrl);
+  EmcapClient([
+    this.baseUrl = 'http://localhost:8000',
+    http.Client? httpClient,
+    this.requestTimeout = const Duration(seconds: 30),
+  ]) : _httpClient = httpClient ?? http.Client();
 
   final String baseUrl;
+  final http.Client _httpClient;
+  final Duration requestTimeout;
   String? _token;
   String _tenantId = 'default';
+  void Function()? _onUnauthorized;
+
+  void setOnUnauthorized(void Function() handler) {
+    _onUnauthorized = handler;
+  }
+
+  void clearSession() {
+    _token = null;
+  }
 
   void setToken(String token, String tenantId) {
     _token = token;
@@ -43,14 +80,28 @@ class EmcapClient {
     String method,
     String path, {
     Map<String, dynamic>? body,
+    Map<String, String>? extraHeaders,
   }) async {
     final uri = Uri.parse('$baseUrl$path');
-    final response = await http.Request(method, uri)
-      ..headers.addAll(_headers())
+    final headers = _headers();
+    if (extraHeaders != null) {
+      headers.addAll(extraHeaders);
+    }
+    final request = http.Request(method, uri)
+      ..headers.addAll(headers)
       ..body = body == null ? '' : jsonEncode(body);
-    final streamed = await response.send();
-    final text = await streamed.stream.bytesToString();
+    late final http.StreamedResponse streamed;
+    try {
+      streamed = await _httpClient.send(request).timeout(requestTimeout);
+    } on TimeoutException {
+      throw EmcapClientTimeoutException(method, path, requestTimeout);
+    }
+    final text = await streamed.stream.bytesToString().timeout(requestTimeout);
     if (streamed.statusCode >= 400) {
+      if (streamed.statusCode == 401 && _token != null) {
+        _token = null;
+        _onUnauthorized?.call();
+      }
       throw Exception('${streamed.statusCode}: $text');
     }
     if (streamed.statusCode == 204 || text.isEmpty) {
@@ -68,7 +119,12 @@ class EmcapClient {
 
   Future<List<Map<String, dynamic>>> getMenus() async {
     final body = await _request('GET', '/api/v1/menus');
-    return List<Map<String, dynamic>>.from(body['menus'] as List);
+    final menus = body['menus'];
+    if (menus is! List) return [];
+    return [
+      for (final item in menus)
+        if (item is Map) Map<String, dynamic>.from(item),
+    ];
   }
 
   Future<Map<String, dynamic>> getFormMetadata(String entityCode) async {
@@ -79,10 +135,30 @@ class EmcapClient {
     return _request('GET', '/api/v1/metadata/grids/$entityCode');
   }
 
-  Future<List<Map<String, dynamic>>> listRecords(String entityCode, {String? q}) async {
-    final query = q == null || q.isEmpty ? '' : '?q=${Uri.encodeComponent(q)}';
+  Future<EntityRecordsPage> listRecords(
+    String entityCode, {
+    String? q,
+    int? limit,
+    int? offset,
+  }) async {
+    final params = <String, String>{};
+    if (q != null && q.isNotEmpty) {
+      params['q'] = q;
+    }
+    if (limit != null) {
+      params['limit'] = '$limit';
+    }
+    if (offset != null && offset > 0) {
+      params['offset'] = '$offset';
+    }
+    final query = params.isEmpty ? '' : '?${Uri(queryParameters: params).query}';
     final body = await _request('GET', '/api/v1/entities/$entityCode/records$query');
-    return List<Map<String, dynamic>>.from(body['records'] as List);
+    return EntityRecordsPage(
+      records: List<Map<String, dynamic>>.from(body['records'] as List),
+      total: body['total'] as int?,
+      limit: body['limit'] as int?,
+      offset: body['offset'] as int?,
+    );
   }
 
   void setTenantId(String tenantId) {
@@ -120,6 +196,10 @@ class EmcapClient {
     return List<Map<String, dynamic>>.from(body['runs'] as List);
   }
 
+  Future<Map<String, dynamic>> getReportRun(String runId) async {
+    return _request('GET', '/api/v1/reports/runs/$runId');
+  }
+
   Future<Map<String, dynamic>> getDocument(String documentId) async {
     return _request('GET', '/api/v1/documents/$documentId');
   }
@@ -154,17 +234,23 @@ class EmcapClient {
   Future<Map<String, dynamic>> updateRecord(
     String entityCode,
     String recordId,
-    Map<String, dynamic> data,
-  ) async {
+    Map<String, dynamic> data, {
+    int? ifMatch,
+  }) async {
     return _request(
       'PUT',
       '/api/v1/entities/$entityCode/records/$recordId',
       body: data,
+      extraHeaders: ifMatch != null ? {'If-Match': '$ifMatch'} : null,
     );
   }
 
-  Future<void> deleteRecord(String entityCode, String recordId) async {
-    await _request('DELETE', '/api/v1/entities/$entityCode/records/$recordId');
+  Future<Map<String, dynamic>> deleteRecord(String entityCode, String recordId) async {
+    return _request('DELETE', '/api/v1/entities/$entityCode/records/$recordId');
+  }
+
+  Future<Map<String, dynamic>> restoreRecord(String entityCode, String recordId) async {
+    return _request('POST', '/api/v1/entities/$entityCode/records/$recordId/restore');
   }
 
   Future<Map<String, dynamic>> syncSnapshot(String entityCode) async {
@@ -406,7 +492,7 @@ class EmcapClient {
 
   Future<String> getMetrics() async {
     final uri = Uri.parse('$baseUrl/api/v1/metrics');
-    final response = await http.get(uri, headers: _headers());
+    final response = await _httpClient.get(uri, headers: _headers());
     if (response.statusCode >= 400) {
       throw Exception('${response.statusCode}: ${response.body}');
     }
@@ -495,6 +581,27 @@ class EmcapClient {
     return _request('PUT', '/api/v1/admin/settings', body: {'settings': settings});
   }
 
+  Future<Map<String, dynamic>> getAdminOrganizationProfile() async {
+    return _request('GET', '/api/v1/admin/organization-profile');
+  }
+
+  Future<Map<String, dynamic>> updateAdminOrganizationProfile(
+    Map<String, dynamic> profile,
+  ) async {
+    return _request('PUT', '/api/v1/admin/organization-profile', body: {'profile': profile});
+  }
+
+  Future<Map<String, dynamic>> uploadAdminOrganizationLogo({
+    required String filename,
+    required String contentBase64,
+  }) async {
+    return _request(
+      'POST',
+      '/api/v1/admin/organization-profile/logo',
+      body: {'filename': filename, 'content_base64': contentBase64},
+    );
+  }
+
   Future<Map<String, dynamic>> getAdminIntegrations() async {
     return _request('GET', '/api/v1/admin/integrations');
   }
@@ -523,6 +630,47 @@ class EmcapClient {
   ) async {
     final body = await _request('PUT', '/api/v1/admin/security/abac', body: {'policies': policies});
     return List<Map<String, dynamic>>.from(body['policies'] as List);
+  }
+
+  Future<Map<String, dynamic>> updateAdminFieldAccess({
+    required String entityCode,
+    required String fieldName,
+    required List<String> readRoles,
+  }) async {
+    return _request('PUT', '/api/v1/admin/security/field-access', body: {
+      'entity_code': entityCode,
+      'field_name': fieldName,
+      'read_roles': readRoles,
+    });
+  }
+
+  Future<Map<String, dynamic>> getAdminLayoutMetadata(String entityCode) async {
+    return _request('GET', '/api/v1/admin/metadata/layouts/$entityCode');
+  }
+
+  Future<Map<String, dynamic>> putAdminLayoutOverride(
+    String entityCode,
+    Map<String, dynamic> payload,
+  ) async {
+    return _request('PUT', '/api/v1/admin/metadata/layouts/$entityCode/override', body: payload);
+  }
+
+  Future<Map<String, dynamic>> deleteAdminLayoutOverride(String entityCode) async {
+    return _request('DELETE', '/api/v1/admin/metadata/layouts/$entityCode/override');
+  }
+
+  Future<Map<String, dynamic>> getTenantIsolationOps() async {
+    return _request('GET', '/api/v1/admin/ops/tenant-isolation');
+  }
+
+  Future<Map<String, dynamic>> putTenantIsolationOps({
+    required String mode,
+    required String confirmationToken,
+  }) async {
+    return _request('PUT', '/api/v1/admin/ops/tenant-isolation', body: {
+      'mode': mode,
+      'confirmation_token': confirmationToken,
+    });
   }
 
   Future<List<Map<String, dynamic>>> listAdminTemplates() async {
@@ -566,16 +714,25 @@ class EmcapClient {
     return List<Map<String, dynamic>>.from(body['audit'] as List);
   }
 
+  StreamSubscription<void>? _recordsStreamSubscription;
+
+  /// Cancels any active entity records SSE subscription.
+  void cancelRecordsStream() {
+    _recordsStreamSubscription?.cancel();
+    _recordsStreamSubscription = null;
+  }
+
   void subscribeRecordsStream(String entityCode, void Function() onEvent) {
+    cancelRecordsStream();
     final uri = Uri.parse('$baseUrl/api/v1/entities/$entityCode/records/stream');
     final request = http.Request('GET', uri)..headers.addAll(_headers());
-    http.Client().send(request).then((streamed) {
-      streamed.stream.transform(utf8.decoder).listen((chunk) {
+    _httpClient.send(request).then((streamed) {
+      _recordsStreamSubscription = streamed.stream.transform(utf8.decoder).listen((chunk) {
         if (chunk.contains('data:')) {
           onEvent();
         }
       });
-    });
+    }).ignore();
   }
 }
 

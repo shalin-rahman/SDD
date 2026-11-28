@@ -15,7 +15,9 @@ export interface MenuItem {
   label: string;
   entity_code: string;
   module: string;
+  icon?: string;
   permission?: string;
+  report_code?: string;
 }
 
 export interface MaskedSecretView {
@@ -26,12 +28,29 @@ export interface MaskedSecretView {
 export interface AdminSettingsResponse {
   settings: Record<string, unknown>;
   editable_paths: string[];
+  override_paths?: string[];
   write_only_paths?: string[];
+}
+
+export interface AdminOrganizationProfileResponse {
+  profile: Record<string, unknown>;
+  editable_paths: string[];
+  override_paths?: string[];
+}
+
+export interface AdminOrganizationLogoUploadResponse {
+  logo_url: string;
+  document_id: string;
+  filename: string;
+  mime_type: string;
+  virus_scan_status: string;
+  profile: Record<string, unknown>;
 }
 
 export interface AdminIntegrationsResponse {
   integrations: Record<string, unknown>;
   editable_paths: string[];
+  override_paths?: string[];
   write_only_paths?: string[];
 }
 
@@ -65,6 +84,38 @@ export interface AdminAbacPoliciesResponse {
   policies: AbacPolicyRow[];
 }
 
+export interface FieldAccessUpdateRequest {
+  entity_code: string;
+  field_name: string;
+  read_roles: string[];
+}
+
+export interface FieldAccessUpdateResponse {
+  entity_code: string;
+  field_name: string;
+  read_roles: string[];
+  access: string;
+}
+
+export interface AdminLayoutMetadataResponse {
+  entity_code: string;
+  form: FormMetadata;
+  grid: GridMetadata;
+  has_override: boolean;
+}
+
+export interface AdminLayoutOverrideResponse {
+  entity_code: string;
+  override: Record<string, unknown>;
+}
+
+export interface TenantIsolationOpsState {
+  configured_mode: string;
+  effective_mode: string;
+  has_override: boolean;
+  reload_hint: string;
+}
+
 export interface ReportSummary {
   code: string;
   name: string;
@@ -72,11 +123,29 @@ export interface ReportSummary {
   schedule_cron: string | null;
 }
 
+export interface ReportScheduleSummary {
+  code: string;
+  name: string;
+  entity_code: string;
+  default_schedule_cron: string | null;
+  schedule_cron: string | null;
+  has_override: boolean;
+}
+
 export class EmcapClient {
   constructor(private readonly baseUrl: string) {}
 
+  getBaseUrl(): string {
+    return this.baseUrl;
+  }
+
   private token: string | null = null;
   private tenantId = 'default';
+  private onUnauthorized: (() => void) | null = null;
+
+  setOnUnauthorized(handler: () => void): void {
+    this.onUnauthorized = handler;
+  }
 
   setToken(token: string, tenantId: string): void {
     this.token = token;
@@ -108,6 +177,10 @@ export class EmcapClient {
       headers: { ...this.headers(), ...(init.headers as Record<string, string>) },
     });
     if (!response.ok) {
+      if (response.status === 401 && this.token) {
+        this.token = null;
+        this.onUnauthorized?.();
+      }
       const detail = await response.text();
       throw new Error(`${response.status}: ${detail}`);
     }
@@ -138,11 +211,17 @@ export class EmcapClient {
 
   listRecords(
     entityCode: string,
-    options?: { q?: string },
-  ): Promise<{ records: Record<string, unknown>[] }> {
+    options?: { q?: string; limit?: number; offset?: number },
+  ): Promise<{ records: Record<string, unknown>[]; total?: number; limit?: number; offset?: number }> {
     const params = new URLSearchParams();
     if (options?.q) {
       params.set('q', options.q);
+    }
+    if (options?.limit != null) {
+      params.set('limit', String(options.limit));
+    }
+    if (options?.offset != null && options.offset > 0) {
+      params.set('offset', String(options.offset));
     }
     const query = params.toString();
     return this.request(`/api/v1/entities/${entityCode}/records${query ? `?${query}` : ''}`);
@@ -189,6 +268,18 @@ export class EmcapClient {
     return this.request(`/api/v1/reports/${reportCode}/runs`);
   }
 
+  getReportRun(runId: string): Promise<{
+    run_id: string;
+    report_code: string;
+    row_count: number;
+    created_at: string;
+    status: string;
+    columns: string[];
+    rows: Record<string, unknown>[];
+  }> {
+    return this.request(`/api/v1/reports/runs/${runId}`);
+  }
+
   getDocument(documentId: string): Promise<Record<string, unknown>> {
     return this.request(`/api/v1/documents/${documentId}`);
   }
@@ -196,7 +287,7 @@ export class EmcapClient {
   aiChat(message: string): Promise<Record<string, unknown>> {
     return this.request('/api/v1/ai/chat', {
       method: 'POST',
-      body: JSON.stringify({ message }),
+      body: JSON.stringify({ prompt: message }),
     });
   }
 
@@ -225,16 +316,28 @@ export class EmcapClient {
     entityCode: string,
     recordId: string,
     data: Record<string, unknown>,
+    ifMatch?: number,
   ): Promise<Record<string, unknown>> {
+    const headers: Record<string, string> = {};
+    if (ifMatch !== undefined) {
+      headers['If-Match'] = String(ifMatch);
+    }
     return this.request(`/api/v1/entities/${entityCode}/records/${recordId}`, {
       method: 'PUT',
+      headers,
       body: JSON.stringify(data),
     });
   }
 
-  deleteRecord(entityCode: string, recordId: string): Promise<void> {
+  deleteRecord(entityCode: string, recordId: string): Promise<Record<string, unknown>> {
     return this.request(`/api/v1/entities/${entityCode}/records/${recordId}`, {
       method: 'DELETE',
+    });
+  }
+
+  restoreRecord(entityCode: string, recordId: string): Promise<Record<string, unknown>> {
+    return this.request(`/api/v1/entities/${entityCode}/records/${recordId}/restore`, {
+      method: 'POST',
     });
   }
 
@@ -517,6 +620,43 @@ export class EmcapClient {
     });
   }
 
+  getAdminOrganizationProfile(): Promise<AdminOrganizationProfileResponse> {
+    return this.request('/api/v1/admin/organization-profile');
+  }
+
+  updateAdminOrganizationProfile(
+    profile: Record<string, unknown>,
+  ): Promise<AdminOrganizationProfileResponse> {
+    return this.request('/api/v1/admin/organization-profile', {
+      method: 'PUT',
+      body: JSON.stringify({ profile }),
+    });
+  }
+
+  uploadAdminOrganizationLogo(
+    filename: string,
+    contentBase64: string,
+  ): Promise<AdminOrganizationLogoUploadResponse> {
+    return this.request('/api/v1/admin/organization-profile/logo', {
+      method: 'POST',
+      body: JSON.stringify({ filename, content_base64: contentBase64 }),
+    });
+  }
+
+  getAdminReportSchedules(): Promise<{ schedules: ReportScheduleSummary[] }> {
+    return this.request('/api/v1/admin/reports/schedules');
+  }
+
+  updateAdminReportSchedule(
+    reportCode: string,
+    scheduleCron: string,
+  ): Promise<ReportScheduleSummary> {
+    return this.request(`/api/v1/admin/reports/schedules/${encodeURIComponent(reportCode)}`, {
+      method: 'PUT',
+      body: JSON.stringify({ schedule_cron: scheduleCron }),
+    });
+  }
+
   getAdminIntegrations(): Promise<AdminIntegrationsResponse> {
     return this.request('/api/v1/admin/integrations');
   }
@@ -546,6 +686,16 @@ export class EmcapClient {
     return this.request('/api/v1/admin/security/abac', {
       method: 'PUT',
       body: JSON.stringify({ policies }),
+    });
+  }
+
+  /** P13-T10 — single-field read_roles override (blocked until API lands). */
+  updateAdminFieldAccess(
+    payload: FieldAccessUpdateRequest,
+  ): Promise<FieldAccessUpdateResponse> {
+    return this.request('/api/v1/admin/security/field-access', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
     });
   }
 
@@ -583,11 +733,49 @@ export class EmcapClient {
     return this.request('/api/v1/admin/audit');
   }
 
+  getAdminLayoutMetadata(entityCode: string): Promise<AdminLayoutMetadataResponse> {
+    return this.request(`/api/v1/admin/metadata/layouts/${entityCode}`);
+  }
+
+  getAdminLayoutOverride(entityCode: string): Promise<AdminLayoutOverrideResponse> {
+    return this.request(`/api/v1/admin/metadata/layouts/${entityCode}/override`);
+  }
+
+  putAdminLayoutOverride(
+    entityCode: string,
+    payload: { form?: Record<string, unknown>; grid?: Record<string, unknown> },
+  ): Promise<AdminLayoutOverrideResponse> {
+    return this.request(`/api/v1/admin/metadata/layouts/${entityCode}/override`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  deleteAdminLayoutOverride(entityCode: string): Promise<{ entity_code: string; deleted: boolean }> {
+    return this.request(`/api/v1/admin/metadata/layouts/${entityCode}/override`, {
+      method: 'DELETE',
+    });
+  }
+
+  getTenantIsolationOps(): Promise<TenantIsolationOpsState> {
+    return this.request('/api/v1/admin/ops/tenant-isolation');
+  }
+
+  putTenantIsolationOps(payload: {
+    mode: string;
+    confirmation_token: string;
+  }): Promise<{ mode: string; reload_hint: string }> {
+    return this.request('/api/v1/admin/ops/tenant-isolation', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  }
+
   listReports(): Promise<{ reports: ReportSummary[] }> {
     return this.request('/api/v1/reports');
   }
 
-  runReport(reportCode: string): Promise<{ report_code: string; rows: Record<string, unknown>[] }> {
+  runReport(reportCode: string): Promise<{ report_code: string; rows: Record<string, unknown>[]; run_id?: string; row_count?: number }> {
     return this.request(`/api/v1/reports/${reportCode}/run`, { method: 'POST' });
   }
 
